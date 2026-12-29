@@ -24,12 +24,12 @@ import TraderDashboard from './components/TraderDashboard.jsx';
 import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
 import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
+import { fetchCatalog, fetchSchemes } from './lib/catalogApi.js';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
   CURRENCIES,
   NAV_ITEMS,
-  PRODUCTS,
   formatPrice,
 } from './lib/mockData.js';
 
@@ -230,7 +230,35 @@ export default function App() {
   const clearAllNotifs = () => {
     setNotifications([]);
   };
-  const curatedRow = useMemo(() => PRODUCTS.slice(0, 4), []);
+  const [dbProducts, setDbProducts] = useState([]);
+  const [dbCategories, setDbCategories] = useState([]);
+  const [dbSchemes, setDbSchemes] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchCatalog(), fetchSchemes()])
+      .then(([catalog, schemes]) => {
+        if (!active) return;
+        setDbProducts(catalog.products);
+        setDbCategories(catalog.categories);
+        setDbSchemes(schemes);
+        setCatalogError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCatalogError(err.message || 'Could not load catalog from database.');
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const curatedRow = useMemo(() => dbProducts.slice(0, 4), [dbProducts]);
 
   const newArrivalsFiltered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -241,10 +269,10 @@ export default function App() {
       !q;
 
     if (isDefaultView) {
-      return PRODUCTS.slice(4, 12);
+      return dbProducts.slice(4, 12);
     }
 
-    const list = PRODUCTS.filter((p) => {
+    const list = dbProducts.filter((p) => {
       if (activeCategory !== 'All' && p.category !== activeCategory) return false;
       const inr = p.priceInr || Math.round((p.priceUsd || 0) * 84);
       if (homePriceRange === 'under-1500' && inr > 1499) return false;
@@ -261,13 +289,13 @@ export default function App() {
     if (homeSort === 'price-desc') sorted.sort((a, b) => (b.priceInr || 0) - (a.priceInr || 0));
     if (homeSort === 'newest') sorted.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     return sorted.slice(0, 8);
-  }, [activeCategory, homePriceRange, homeSort, searchText]);
+  }, [dbProducts, activeCategory, homePriceRange, homeSort, searchText]);
 
   const bestSellersRow = useMemo(() => {
-    const rest = PRODUCTS.slice(12);
+    const rest = dbProducts.slice(12);
     const giFirst = [...rest].sort((a, b) => Number(Boolean(b.giTag)) - Number(Boolean(a.giTag)));
     return giFirst.slice(0, 4);
-  }, []);
+  }, [dbProducts]);
 
   const handleAuthSuccess = (nextUser) => {
     setUser(nextUser);
@@ -351,6 +379,9 @@ export default function App() {
         currency={currency}
         onChangeCurrency={setCurrency}
         onLogout={handleLogout}
+        products={dbProducts}
+        categories={dbCategories}
+        schemes={dbSchemes}
       />
     );
   }
@@ -518,6 +549,10 @@ export default function App() {
       ) : page === 'categories' ? (
         <CategoryPage
           key={catSeed.key}
+          products={dbProducts}
+          categories={dbCategories}
+          loading={catalogLoading}
+          error={catalogError}
           initialCategory={catSeed.category}
           initialSearch={catSeed.search}
           currency={currency}

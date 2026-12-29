@@ -11,7 +11,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { CATEGORIES, PRODUCTS, formatPrice } from '../lib/mockData.js';
+import { formatPrice } from '../lib/mockData.js';
 
 const PAGE_SIZE = 12;
 
@@ -53,6 +53,8 @@ function FilterSection({ title, defaultOpen = true, badge = 0, children }) {
 }
 
 export default function CategoryPage({
+  products = [],
+  categories = [],
   initialCategory = 'All',
   initialSearch = '',
   currency,
@@ -62,6 +64,8 @@ export default function CategoryPage({
   onSelectProduct,
   onGoHome,
 }) {
+  const PRODUCTS = products;
+  const CATEGORIES = categories;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [search, setSearch] = useState(initialSearch);
@@ -75,12 +79,12 @@ export default function CategoryPage({
 
   const states = useMemo(
     () => [...new Set(PRODUCTS.map((p) => p.state).filter(Boolean))].sort(),
-    []
+    [PRODUCTS]
   );
 
   const crafts = useMemo(
     () => [...new Set(PRODUCTS.map((p) => p.craft).filter(Boolean))].sort(),
-    []
+    [PRODUCTS]
   );
 
   const categoryCounts = useMemo(() => {
@@ -89,7 +93,7 @@ export default function CategoryPage({
       map[p.category] = (map[p.category] || 0) + 1;
     }
     return map;
-  }, []);
+  }, [PRODUCTS]);
 
   const toggleItem = (setter, val) => {
     setter((prev) => (prev.includes(val) ? prev.filter((x) => x !== val) : [...prev, val]));
@@ -145,7 +149,7 @@ export default function CategoryPage({
     if (sortBy === 'newest') sorted.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     if (sortBy === 'name-asc') sorted.sort((a, b) => a.title.localeCompare(b.title));
     return sorted;
-  }, [selectedCategory, search, sortBy, priceRange, selectedCrafts, selectedStates, giOnly, verifiedOnly]);
+  }, [PRODUCTS, selectedCategory, search, sortBy, priceRange, selectedCrafts, selectedStates, giOnly, verifiedOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(pageNum, totalPages);

@@ -68,6 +68,10 @@ export default function AuthPage({ user, initialMode = 'login', onModeChange, on
         mode === 'signup'
           ? await signupApi({ name: name.trim(), email: cleanEmail, password: cleanPw, role })
           : await loginApi({ email: cleanEmail, password: cleanPw });
+      if (data.needsEmailConfirmation) {
+        setError('Account created! Please confirm your email from your inbox, then log in.');
+        return;
+      }
       onAuthSuccess(data.user);
     } catch (err) {
       setError(err.message || 'Could not reach the authentication server.');

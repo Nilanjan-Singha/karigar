@@ -1,5 +1,4 @@
-import { findUserById } from '../models/user.store.js';
-import { verifyToken } from '../utils/crypto.js';
+import { getUserFromToken } from '../services/auth.service.js';
 
 export const COOKIE_NAME = 'karigar_token';
 
@@ -9,15 +8,17 @@ function extractToken(req) {
   return req.cookies?.[COOKIE_NAME] || null;
 }
 
-export function requireAuth(req, res, next) {
-  const payload = verifyToken(extractToken(req));
-  if (!payload) return res.status(401).json({ error: 'Not authenticated.' });
-
-  const user = findUserById(payload.sub);
-  if (!user) return res.status(401).json({ error: 'User not found.' });
-
-  req.user = user;
-  next();
+export async function requireAuth(req, res, next) {
+  try {
+    const token = extractToken(req);
+    const user = await getUserFromToken(token);
+    if (!user) return res.status(401).json({ error: 'Not authenticated.' });
+    req.user = user;
+    req.token = token;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Not authenticated.' });
+  }
 }
 
 export function requireRole(...roles) {

@@ -4864,6 +4864,61 @@ a {
   box-shadow: none;
 }
 
+.ud-upload-box {
+  width: 100%;
+  min-height: 132px;
+  border: 1.5px dashed rgba(23, 23, 22, 0.24);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--fg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.ud-upload-box:hover {
+  border-color: var(--fg);
+}
+
+.ud-upload-box strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ud-upload-box span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ud-upload-box.has-preview {
+  flex-direction: row;
+  justify-content: flex-start;
+  border-style: solid;
+  border-color: rgba(23, 23, 22, 0.14);
+  min-height: auto;
+  cursor: default;
+  gap: 16px;
+}
+
+.ud-upload-preview {
+  width: 84px;
+  height: 84px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ud-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .ud-shell .chart-gridlines span {
   border-top-color: rgba(23, 23, 22, 0.1);
 }

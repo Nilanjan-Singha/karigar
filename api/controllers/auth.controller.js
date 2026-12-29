@@ -1,6 +1,5 @@
 import { COOKIE_NAME } from '../middleware/auth.middleware.js';
 import { loginUser, signupUser } from '../services/auth.service.js';
-import { publicUser } from '../utils/crypto.js';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -9,19 +8,21 @@ const COOKIE_OPTIONS = {
   maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
 };
 
-export function signup(req, res) {
+export async function signup(req, res) {
   try {
-    const result = signupUser(req.body || {});
-    res.cookie(COOKIE_NAME, result.token, COOKIE_OPTIONS);
+    const result = await signupUser(req.body || {});
+    if (result.token) {
+      res.cookie(COOKIE_NAME, result.token, COOKIE_OPTIONS);
+    }
     res.status(201).json(result);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message || 'Signup failed.' });
   }
 }
 
-export function login(req, res) {
+export async function login(req, res) {
   try {
-    const result = loginUser(req.body || {});
+    const result = await loginUser(req.body || {});
     res.cookie(COOKIE_NAME, result.token, COOKIE_OPTIONS);
     res.json(result);
   } catch (err) {
@@ -35,5 +36,5 @@ export function logout(_req, res) {
 }
 
 export function me(req, res) {
-  res.json({ user: publicUser(req.user) });
+  res.json({ user: req.user });
 }

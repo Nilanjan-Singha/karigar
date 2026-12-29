@@ -1,13 +1,5 @@
-import crypto from 'node:crypto';
-import { findAllUsers, findUserByEmail, saveAllUsers } from '../models/user.store.js';
-import {
-  hashPassword,
-  isValidEmail,
-  normalizeRole,
-  publicUser,
-  signToken,
-  verifyPassword,
-} from '../utils/crypto.js';
+import { createAuthedClient, supabase } from '../config/supabase.js';
+import { isValidEmail, normalizeRole } from '../utils/crypto.js';
 
 function createHttpError(status, message) {
   const err = new Error(message);
@@ -15,7 +7,63 @@ function createHttpError(status, message) {
   return err;
 }
 
-export function signupUser({ name, email, password, role }) {
+function ensureSupabase() {
+  if (!supabase) {
+    throw createHttpError(500, 'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.');
+  }
+  return supabase;
+}
+
+function mapAuthUser(authUser, profile = null) {
+  return {
+    id: authUser.id,
+    email: profile?.email || authUser.email,
+    name: profile?.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Karigar User',
+    role: normalizeRole(profile?.role || authUser.user_metadata?.role || 'buyer'),
+    createdAt: profile?.created_at || authUser.created_at,
+  };
+}
+
+async function syncProfile(authUser, accessToken, extra = {}) {
+  const client = createAuthedClient(accessToken) || supabase;
+  if (!client || !authUser) return null;
+  try {
+    const payload = {
+      id: authUser.id,
+      email: authUser.email,
+      name: extra.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Karigar User',
+      role: normalizeRole(extra.role || authUser.user_metadata?.role || 'buyer'),
+    };
+    const { data, error } = await client
+      .from('profiles')
+      .upsert(payload, { onConflict: 'id' })
+      .select('id, email, name, role, created_at')
+      .single();
+    if (error) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchProfile(userId, accessToken) {
+  const client = createAuthedClient(accessToken) || supabase;
+  if (!client || !userId) return null;
+  try {
+    const { data, error } = await client
+      .from('profiles')
+      .select('id, email, name, role, created_at')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function signupUser({ name, email, password, role }) {
+  const client = ensureSupabase();
   const cleanName = String(name || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPw = String(password || '');
@@ -25,25 +73,34 @@ export function signupUser({ name, email, password, role }) {
   if (!isValidEmail(cleanEmail)) throw createHttpError(400, 'Please enter a valid email address.');
   if (cleanPw.length < 6) throw createHttpError(400, 'Password must be at least 6 characters.');
 
-  if (findUserByEmail(cleanEmail)) {
-    throw createHttpError(409, 'An account with this email already exists. Log in instead.');
+  const { data, error } = await client.auth.signUp({
+    email: cleanEmail,
+    password: cleanPw,
+    options: { data: { name: cleanName, role: cleanRole } },
+  });
+
+  if (error) {
+    const msg = error.message || 'Signup failed.';
+    const status = /already registered|already exists/i.test(msg) ? 409 : 400;
+    throw createHttpError(status, msg);
   }
 
-  const users = findAllUsers();
-  const newUser = {
-    id: 'U-' + crypto.randomBytes(4).toString('hex').toUpperCase(),
-    name: cleanName,
-    email: cleanEmail,
-    role: cleanRole,
-    passwordHash: hashPassword(cleanPw),
-    createdAt: new Date().toISOString(),
-  };
+  if (!data?.user) {
+    throw createHttpError(500, 'Could not create user account.');
+  }
 
-  saveAllUsers([...users, newUser]);
-  return { user: publicUser(newUser), token: signToken(newUser) };
+  const token = data.session?.access_token || null;
+  const profile = token ? await syncProfile(data.user, token, { name: cleanName, role: cleanRole }) : null;
+
+  return {
+    user: mapAuthUser(data.user, profile),
+    token,
+    needsEmailConfirmation: !token,
+  };
 }
 
-export function loginUser({ email, password }) {
+export async function loginUser({ email, password }) {
+  const client = ensureSupabase();
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPw = String(password || '');
 
@@ -51,10 +108,33 @@ export function loginUser({ email, password }) {
     throw createHttpError(400, 'Please enter a valid email and password.');
   }
 
-  const match = findUserByEmail(cleanEmail);
-  if (!match || !verifyPassword(cleanPw, match.passwordHash)) {
-    throw createHttpError(401, 'Wrong email or password.');
+  const { data, error } = await client.auth.signInWithPassword({
+    email: cleanEmail,
+    password: cleanPw,
+  });
+
+  if (error || !data?.user || !data?.session?.access_token) {
+    throw createHttpError(401, error?.message || 'Wrong email or password.');
   }
 
-  return { user: publicUser(match), token: signToken(match) };
+  const token = data.session.access_token;
+  let profile = await fetchProfile(data.user.id, token);
+  if (!profile) {
+    profile = await syncProfile(data.user, token);
+  }
+
+  return {
+    user: mapAuthUser(data.user, profile),
+    token,
+  };
+}
+
+export async function getUserFromToken(token) {
+  if (!token) return null;
+  const client = ensureSupabase();
+  const { data, error } = await client.auth.getUser(token);
+  if (error || !data?.user) return null;
+
+  const profile = await fetchProfile(data.user.id, token);
+  return mapAuthUser(data.user, profile);
 }

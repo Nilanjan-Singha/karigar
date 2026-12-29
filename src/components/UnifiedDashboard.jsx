@@ -26,8 +26,8 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react';
-import { CATEGORIES, PRODUCTS, formatPrice } from '../lib/mockData.js';
-import { SCHEMES, TRADES, checkVishwakarma } from '../lib/schemesData.js';
+import { formatPrice } from '../lib/mockData.js';
+import { TRADES, checkVishwakarma } from '../lib/schemesData.js';
 
 const MONTHLY = [
   { month: 'Jul', value: 18400 },
@@ -39,14 +39,6 @@ const MONTHLY = [
 ];
 
 const ORDER_STAGES = ['New', 'Confirmed', 'Crafting', 'Packed', 'Shipped', 'Delivered'];
-const SAMPLE_PHOTOS = [
-  '/images/painted-pots.jpg',
-  '/images/saffron-wall-platter.jpg',
-  '/images/kantha-duffle.jpg',
-  '/images/blue-camel.jpg',
-  '/images/vermilion-tussar-saree.jpg',
-  '/images/brass-peacock-diya.jpg',
-];
 
 function readJson(key, fallback) {
   try {
@@ -57,7 +49,18 @@ function readJson(key, fallback) {
   }
 }
 
-export default function UnifiedDashboard({ user, currency, onChangeCurrency, onLogout }) {
+export default function UnifiedDashboard({
+  user,
+  currency,
+  onChangeCurrency,
+  onLogout,
+  products = [],
+  categories = [],
+  schemes = [],
+}) {
+  const PRODUCTS = products;
+  const CATEGORIES = categories;
+  const SCHEMES = schemes;
   const isTrader = user.role === 'trader';
   const roleLabel = isTrader ? 'Trader' : 'Artisan';
 
@@ -191,7 +194,13 @@ export default function UnifiedDashboard({ user, currency, onChangeCurrency, onL
   const [catQuery, setCatQuery] = useState('');
   const [catGiOnly, setCatGiOnly] = useState(false);
   const [rfqModalOpen, setRfqModalOpen] = useState(false);
-  const [rfqDraft, setRfqDraft] = useState({ item: PRODUCTS[0].title, supplier: PRODUCTS[0].maker, state: PRODUCTS[0].state, qty: '25', unitInr: String(Math.round(PRODUCTS[0].priceInr * 0.85)) });
+  const [rfqDraft, setRfqDraft] = useState({
+    item: '',
+    supplier: '',
+    state: 'Rajasthan',
+    qty: '25',
+    unitInr: '1499',
+  });
 
   const [prefs, setPrefs] = useState(() =>
     readJson(prefsKey, {
@@ -222,7 +231,7 @@ export default function UnifiedDashboard({ user, currency, onChangeCurrency, onL
     stock: '15',
     materials: '',
     notes: '',
-    image: SAMPLE_PHOTOS[0],
+    image: '',
   });
 
   // Scheme eligibility checker state
@@ -251,7 +260,7 @@ export default function UnifiedDashboard({ user, currency, onChangeCurrency, onL
       stock: '15',
       materials: '',
       notes: '',
-      image: SAMPLE_PHOTOS[0],
+      image: '',
     });
     setModalOpen(true);
   };
@@ -266,7 +275,7 @@ export default function UnifiedDashboard({ user, currency, onChangeCurrency, onL
       stock: String(item.stock || 10),
       materials: item.materials || '',
       notes: item.notes || '',
-      image: item.image || SAMPLE_PHOTOS[0],
+      image: item.image || '',
     });
     setModalOpen(true);
   };
@@ -1430,27 +1439,31 @@ export default function UnifiedDashboard({ user, currency, onChangeCurrency, onL
               </button>
             </div>
             <form className="seller-modal-body" onSubmit={saveListing}>
-              <div className="seller-photo-row">
-                <img src={draft.image} alt="Preview" className="seller-photo-preview" />
-                <div className="seller-photo-controls">
-                  <label className="pill-btn outline acct-sm-btn" style={{ cursor: 'pointer' }}>
-                    <ImagePlus size={14} /> Upload Photo
-                    <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
-                  </label>
-                  <div className="seller-sample-thumbs">
-                    {SAMPLE_PHOTOS.map((src) => (
-                      <button
-                        key={src}
-                        type="button"
-                        className={`seller-sample-thumb ${draft.image === src ? 'active' : ''}`}
-                        onClick={() => setDraft({ ...draft, image: src })}
-                      >
-                        <img src={src} alt="Sample" />
-                      </button>
-                    ))}
+              {draft.image ? (
+                <div className="ud-upload-box has-preview">
+                  <img src={draft.image} alt="Preview" className="ud-upload-preview" />
+                  <div className="ud-upload-actions">
+                    <label className="pill-btn outline acct-sm-btn" style={{ cursor: 'pointer' }}>
+                      <ImagePlus size={14} /> Change Photo
+                      <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                    </label>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setDraft({ ...draft, image: '' })}
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <label className="ud-upload-box">
+                  <ImagePlus size={22} />
+                  <strong>Upload photo</strong>
+                  <span>Click to choose an image</span>
+                  <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                </label>
+              )}
 
               <div className="acct-form-grid">
                 <label className="auth-field">
