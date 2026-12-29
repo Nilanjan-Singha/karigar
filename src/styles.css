@@ -90,12 +90,12 @@ a {
 }
 
 .wordmark-logo {
-  height: 118px;
+  height: 44px;
   width: auto;
   display: block;
   mix-blend-mode: multiply;
   object-fit: contain;
-  margin: -32px -6px;
+  margin: 0;
 }
 
 .nav-center {
@@ -1490,12 +1490,12 @@ a {
 }
 
 .auth-logo {
-  height: 76px;
+  height: 46px;
   width: auto;
   display: block;
   mix-blend-mode: multiply;
   object-fit: contain;
-  margin: -18px 0 -10px;
+  margin: 0;
 }
 
 .auth-header h1 {
@@ -4197,11 +4197,11 @@ a {
 }
 
 .ud-logo {
-  height: 112px;
+  height: 40px;
   width: auto;
   mix-blend-mode: multiply;
   object-fit: contain;
-  margin: -30px -6px;
+  margin: 0;
 }
 
 .ud-collapse-btn {
@@ -5440,8 +5440,8 @@ a {
 
 @media (max-width: 480px) {
   .wordmark-logo {
-    height: 76px !important;
-    margin: -20px -4px !important;
+    height: 34px !important;
+    margin: 0 !important;
   }
   .nav-right {
     gap: 6px !important;
