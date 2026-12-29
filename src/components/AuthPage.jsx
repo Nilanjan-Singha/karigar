@@ -261,6 +261,40 @@ export default function AuthPage({ user, initialMode = 'login', onModeChange, on
           </button>
         </form>
 
+        {mode === 'login' && (
+          <div
+            style={{
+              marginTop: 18,
+              padding: '12px 14px',
+              borderRadius: 12,
+              border: '1px solid rgba(23, 23, 22, 0.12)',
+              fontSize: 12.5,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ lineHeight: 1.5 }}>
+              <strong style={{ display: 'block', fontSize: 12, color: 'var(--fg)' }}>Demo Artisan Studio</strong>
+              <span style={{ display: 'block', color: 'var(--muted)' }}>karigar.studio@gmail.com</span>
+              <span style={{ display: 'block', color: 'var(--muted)' }}>Password: <strong>Karigar@123</strong></span>
+            </div>
+            <button
+              type="button"
+              className="pill-btn outline acct-sm-btn"
+              onClick={() => {
+                setEmail('karigar.studio@gmail.com');
+                setPassword('Karigar@123');
+                setError('');
+              }}
+            >
+              Fill
+            </button>
+          </div>
+        )}
+
         <p className="auth-switch">
           {mode === 'login' ? 'New to Karigar? ' : 'Already have an account? '}
           <button

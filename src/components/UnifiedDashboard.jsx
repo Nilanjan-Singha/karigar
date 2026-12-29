@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../lib/mockData.js';
 import { createProductApi, deleteProductApi, updateProductApi } from '../lib/productApi.js';
-import { TRADES, checkVishwakarma } from '../lib/schemesData.js';
+import { TRADES, checkVishwakarma, evaluateAllSchemes } from '../lib/schemesData.js';
 import { QRCodeSVG } from 'qrcode.react';
 
 const MONTHLY = [
@@ -250,12 +250,32 @@ export default function UnifiedDashboard({
   const [eligForm, setEligForm] = useState({
     age: '28',
     trade: 'potter',
+    state: 'Rajasthan',
     selfEmployed: 'yes',
     govtFamily: 'no',
     priorLoan: 'no',
     familyRegistered: 'no',
+    hasAadhaar: 'yes',
+    hasBank: 'yes',
+    hasPehchan: 'no',
+    inCluster: 'no',
   });
-  const [eligResult, setEligResult] = useState(null);
+  const schemeResults = useMemo(
+    () =>
+      evaluateAllSchemes(eligForm, {
+        listingCount: listings.length,
+        karigarId: user.karigarId,
+      }),
+    [eligForm, listings.length, user.karigarId]
+  );
+  const eligSummary = useMemo(() => {
+    const vals = Object.values(schemeResults);
+    return {
+      eligible: vals.filter((r) => r.status === 'eligible').length,
+      action: vals.filter((r) => r.status === 'action_needed').length,
+      notEligible: vals.filter((r) => r.status === 'not_eligible').length,
+    };
+  }, [schemeResults]);
 
   const persistListings = (next) => {
     setListings(next);
@@ -1283,8 +1303,32 @@ export default function UnifiedDashboard({
 
           {tab === 'schemes' && (
             <div className="acct-stack">
+              <div className="seller-kpis">
+                <div className="acct-stat-card">
+                  <span>Eligible Now</span>
+                  <strong style={{ color: '#1f623d' }}>{eligSummary.eligible}</strong>
+                </div>
+                <div className="acct-stat-card">
+                  <span>Action Needed</span>
+                  <strong style={{ color: '#8a5a10' }}>{eligSummary.action}</strong>
+                </div>
+                <div className="acct-stat-card">
+                  <span>Not Eligible</span>
+                  <strong style={{ color: '#8f2323' }}>{eligSummary.notEligible}</strong>
+                </div>
+                <div className="acct-stat-card">
+                  <span>Your Listings Used</span>
+                  <strong>{listings.length}</strong>
+                </div>
+              </div>
+
               <div className="acct-panel">
-                <h2>PM Vishwakarma Eligibility</h2>
+                <div className="acct-panel-head">
+                  <h2>Scheme Eligibility Checker</h2>
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    Karigar ID: <strong>{user.karigarId || 'Pending'}</strong>
+                  </span>
+                </div>
                 <div className="acct-form-grid">
                   <label className="auth-field">
                     <span className="auth-label">Your Age</span>
@@ -1305,8 +1349,17 @@ export default function UnifiedDashboard({
                       {TRADES.map((t) => (
                         <option key={t.id} value={t.id}>{t.en}</option>
                       ))}
-                      <option value="none">Not listed (e.g. weaving / printing)</option>
+                      <option value="none">Not listed (e.g. weaving / printing / embroidery)</option>
                     </select>
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">State / District</span>
+                    <input
+                      className="auth-input"
+                      placeholder="e.g. Rajasthan"
+                      value={eligForm.state}
+                      onChange={(e) => setEligForm({ ...eligForm, state: e.target.value })}
+                    />
                   </label>
                   <label className="auth-field">
                     <span className="auth-label">Self-employed hands-and-tools artisan?</span>
@@ -1336,49 +1389,101 @@ export default function UnifiedDashboard({
                       <option value="yes">Yes</option>
                     </select>
                   </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Aadhaar linked to mobile?</span>
+                    <select className="auth-input" value={eligForm.hasAadhaar} onChange={(e) => setEligForm({ ...eligForm, hasAadhaar: e.target.value })}>
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Active bank account?</span>
+                    <select className="auth-input" value={eligForm.hasBank} onChange={(e) => setEligForm({ ...eligForm, hasBank: e.target.value })}>
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Have Pehchan Artisan ID?</span>
+                    <select className="auth-input" value={eligForm.hasPehchan} onChange={(e) => setEligForm({ ...eligForm, hasPehchan: e.target.value })}>
+                      <option value="no">No</option>
+                      <option value="yes">Yes</option>
+                    </select>
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Part of SHG / craft cluster / co-op?</span>
+                    <select className="auth-input" value={eligForm.inCluster} onChange={(e) => setEligForm({ ...eligForm, inCluster: e.target.value })}>
+                      <option value="no">No (Solo artisan)</option>
+                      <option value="yes">Yes (Cluster / SHG)</option>
+                    </select>
+                  </label>
                 </div>
-                <button type="button" className="pill-btn solid" onClick={() => setEligResult(checkVishwakarma(eligForm))}>
-                  Check Eligibility
-                </button>
-
-                {eligResult && (
-                  <div className={`ud-elig-box ${eligResult.status}`}>
-                    <strong>
-                      {eligResult.status === 'likely' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                      {eligResult.heading}
-                    </strong>
-                    {eligResult.reasons.length > 0 && (
-                      <ul>
-                        {eligResult.reasons.map((r) => (
-                          <li key={r}>{r}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <p>Guidance only — always confirm on the official portal or at a Common Service Centre (CSC).</p>
-                  </div>
-                )}
               </div>
 
               <div className="ud-schemes-grid">
-                {SCHEMES.map((s) => (
-                  <article className="ud-scheme-card" key={s.id}>
-                    <div className="ud-scheme-head">
-                      <span className="seller-status-pill" style={{ position: 'static' }}>{s.level} · {s.status}</span>
-                    </div>
-                    <h3>{s.name}</h3>
-                    <span className="ud-scheme-hi" lang="hi">{s.hi}</span>
-                    <p>{s.summary}</p>
-                    <ul>
-                      {s.benefits.map((b) => <li key={b}>{b}</li>)}
-                    </ul>
-                    <div className="ud-scheme-foot">
-                      <span>Docs: {s.docs.join(', ')}</span>
-                      <a href={s.applyUrl} target="_blank" rel="noreferrer" className="ud-apply-link">
-                        Official Portal <ExternalLink size={12} />
-                      </a>
-                    </div>
-                  </article>
-                ))}
+                {SCHEMES.map((s) => {
+                  const res = schemeResults[s.id];
+                  const badgeStyle =
+                    res?.status === 'eligible'
+                      ? { background: '#e4f3ea', color: '#1f623d' }
+                      : res?.status === 'action_needed'
+                      ? { background: '#fbf1df', color: '#8a5a10' }
+                      : { background: '#fdecec', color: '#8f2323' };
+                  const badgeLabel =
+                    res?.status === 'eligible'
+                      ? 'Eligible'
+                      : res?.status === 'action_needed'
+                      ? 'Action needed'
+                      : 'Not eligible';
+
+                  return (
+                    <article className="ud-scheme-card" key={s.id}>
+                      <div className="ud-scheme-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="seller-status-pill" style={{ position: 'static', ...badgeStyle }}>
+                          {badgeLabel} · {res ? `${res.passedCount}/${res.totalCount} checks` : s.status}
+                        </span>
+                        <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{s.level}</span>
+                      </div>
+                      <h3>{s.name}</h3>
+                      <span className="ud-scheme-hi" lang="hi">{s.hi}</span>
+                      <p>{s.summary}</p>
+
+                      {res && (
+                        <div style={{ display: 'grid', gap: 6, marginTop: 6, fontSize: 12.5 }}>
+                          {res.checks.map((c) => (
+                            <div key={c.label} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, color: c.passed ? '#1f623d' : c.hard ? '#8f2323' : '#8a5a10' }}>
+                              {c.passed ? <CheckCircle2 size={14} style={{ flexShrink: 0, marginTop: 2 }} /> : <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />}
+                              <div>
+                                <strong style={{ fontWeight: 500 }}>{c.label}</strong>
+                                {!c.passed && c.reason && (
+                                  <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.reason}</div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {res?.nextSteps?.length > 0 && (
+                        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(23,23,22,0.08)', fontSize: 12 }}>
+                          <strong style={{ display: 'block', marginBottom: 4 }}>
+                            {res.status === 'eligible' ? 'Next steps to apply:' : 'How to become eligible / alternatives:'}
+                          </strong>
+                          <ul style={{ margin: 0, paddingLeft: 16, display: 'grid', gap: 3 }}>
+                            {res.nextSteps.map((step) => <li key={step}>{step}</li>)}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="ud-scheme-foot">
+                        <span>Docs: {s.docs.join(', ')}</span>
+                        <a href={s.applyUrl} target="_blank" rel="noreferrer" className="ud-apply-link">
+                          Official Portal <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </div>
           )}
