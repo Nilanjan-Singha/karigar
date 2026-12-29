@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.routes.js';
@@ -5,6 +8,9 @@ import productRoutes from './routes/product.routes.js';
 import passportRoutes from './routes/passport.routes.js';
 import orderRoutes from './routes/order.routes.js';
 import rfqRoutes from './routes/rfq.routes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.join(__dirname, '..', 'dist');
 
 const PORT = Number(process.env.PORT || 5000);
 const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
@@ -47,6 +53,14 @@ app.use('/api/rfqs', rfqRoutes);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
+
+// Serve built Vite frontend from dist/ when running as a single service (e.g. Render)
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+}
 
 app.listen(PORT, HOST, () => {
   console.log(`Karigar Express API running on http://${HOST}:${PORT}`);
