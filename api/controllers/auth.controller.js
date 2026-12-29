@@ -1,5 +1,5 @@
 import { COOKIE_NAME } from '../middleware/auth.middleware.js';
-import { loginUser, signupUser } from '../services/auth.service.js';
+import { loginUser, signupUser, updateUserProfile } from '../services/auth.service.js';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -37,4 +37,13 @@ export function logout(_req, res) {
 
 export function me(req, res) {
   res.json({ user: req.user });
+}
+
+export async function updateProfile(req, res) {
+  try {
+    const user = await updateUserProfile({ body: req.body || {}, user: req.user, token: req.token });
+    res.json({ user });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || 'Could not update profile.' });
+  }
 }

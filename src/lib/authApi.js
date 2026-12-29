@@ -69,3 +69,12 @@ export async function meApi() {
   if (data?.user) setStoredAuth(data.user);
   return data.user;
 }
+
+export async function updateProfileApi(payload) {
+  const data = await request('/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  if (data?.user) setStoredAuth(data.user);
+  return data.user;
+}

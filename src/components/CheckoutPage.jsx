@@ -29,6 +29,41 @@ export default function CheckoutPage({
   onGoLogin,
   onGoOrders,
 }) {
+  const DEFAULT_ADDR = {
+    id: 'addr-jadavpur',
+    label: 'Home',
+    fullName: user?.name || 'Karigar Buyer',
+    phone: '+91 98300 00032',
+    line1: 'Jadavpur University Main Road, Jadavpur',
+    city: 'Kolkata',
+    state: 'West Bengal',
+    postalCode: '700032',
+    country: 'India',
+    isDefault: true,
+  };
+
+  const savedAddresses = React.useMemo(() => {
+    try {
+      const raw = user?.id ? JSON.parse(localStorage.getItem(`karigar_addresses_${user.id}`) || '[]') : [];
+      if (Array.isArray(raw) && raw.length > 0) {
+        return raw.map((a) => ({
+          id: a.id || a.label,
+          label: a.label || 'Saved',
+          fullName: a.recipient || a.fullName || user?.name || '',
+          phone: a.phone || '',
+          line1: a.line1 || '',
+          city: a.city || '',
+          state: a.state || '',
+          postalCode: a.postalCode || a.pin || '',
+          country: a.country || 'India',
+        }));
+      }
+    } catch {
+      // ignore
+    }
+    return [DEFAULT_ADDR];
+  }, [user?.id, user?.name]);
+
   const [address, setAddress] = useState({
     fullName: user?.name || '',
     phone: '',
@@ -38,6 +73,19 @@ export default function CheckoutPage({
     postalCode: '',
     country: 'India',
   });
+
+  const applySavedAddress = (a) => {
+    setAddress({
+      fullName: a.fullName || user?.name || '',
+      phone: a.phone || '',
+      line1: a.line1 || '',
+      city: a.city || '',
+      state: a.state || '',
+      postalCode: a.postalCode || '',
+      country: a.country || 'India',
+    });
+    setFormError('');
+  };
   const [formError, setFormError] = useState('');
   const [rzpOpen, setRzpOpen] = useState(false);
   const [method, setMethod] = useState('upi');
@@ -143,6 +191,36 @@ export default function CheckoutPage({
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(300px, 0.8fr)', gap: 24, alignItems: 'start' }}>
         <form className="acct-panel" onSubmit={handleProceedToPay} style={{ display: 'grid', gap: 16 }}>
           <h2 style={{ fontSize: 20, fontWeight: 600 }}>Shipping Details</h2>
+          {savedAddresses.length > 0 && (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Saved Addresses — click to autofill
+              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {savedAddresses.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => applySavedAddress(a)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '10px 14px',
+                      borderRadius: 12,
+                      border: '1px solid rgba(23,23,22,0.16)',
+                      background: address.postalCode === a.postalCode && address.line1 === a.line1 ? 'rgba(23,23,22,0.06)' : 'transparent',
+                      cursor: 'pointer',
+                      fontSize: 12.5,
+                      color: 'var(--fg)',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    <strong style={{ display: 'block' }}>{a.label} · {a.city} {a.postalCode}</strong>
+                    <span style={{ color: 'var(--muted)' }}>{a.line1}, {a.state}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {formError && (
             <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fdecec', color: '#8f2323', fontSize: 13 }}>
               {formError}
@@ -224,8 +302,10 @@ export default function CheckoutPage({
       </div>
 
       {rzpOpen && (
-        <div className="pdp-backdrop" role="dialog" aria-modal="true" style={{ zIndex: 90 }}>
+        <div className="modal-center-backdrop" role="dialog" aria-modal="true" onClick={() => setRzpOpen(false)}>
           <div
+            className="modal-slide-up"
+            onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%',
               maxWidth: 420,

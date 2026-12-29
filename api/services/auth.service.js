@@ -22,10 +22,22 @@ function mapAuthUser(authUser, profile = null) {
     email: profile?.email || authUser.email,
     name: profile?.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Karigar User',
     role,
-    karigarId: profile?.karigar_id || authUser.user_metadata?.karigarId || (role === 'artisan' ? null : null),
+    karigarId: profile?.karigar_id || authUser.user_metadata?.karigarId || null,
+    phone: profile?.phone || '',
+    altPhone: profile?.alt_phone || '',
+    bio: profile?.bio || '',
+    avatarUrl: profile?.avatar_url || '',
+    studioName: profile?.studio_name || '',
+    craftSpecialty: profile?.craft_specialty || '',
+    state: profile?.state || '',
+    gstNo: profile?.gst_no || '',
+    iecCode: profile?.iec_code || '',
+    verified: Boolean(profile?.verified),
     createdAt: profile?.created_at || authUser.created_at,
   };
 }
+
+const PROFILE_SELECT = 'id, email, name, role, karigar_id, phone, alt_phone, bio, avatar_url, studio_name, craft_specialty, state, gst_no, iec_code, verified, created_at';
 
 async function syncProfile(authUser, accessToken, extra = {}) {
   const client = createAuthedClient(accessToken) || supabase;
@@ -44,7 +56,7 @@ async function syncProfile(authUser, accessToken, extra = {}) {
     const { data, error } = await client
       .from('profiles')
       .upsert(payload, { onConflict: 'id' })
-      .select('id, email, name, role, karigar_id, created_at')
+      .select(PROFILE_SELECT)
       .single();
     if (error) return null;
     return data;
@@ -59,7 +71,7 @@ async function fetchProfile(userId, accessToken) {
   try {
     const { data, error } = await client
       .from('profiles')
-      .select('id, email, name, role, karigar_id, created_at')
+      .select(PROFILE_SELECT)
       .eq('id', userId)
       .maybeSingle();
     if (error) return null;
@@ -67,6 +79,45 @@ async function fetchProfile(userId, accessToken) {
   } catch {
     return null;
   }
+}
+
+export async function updateUserProfile({ body, user, token }) {
+  const client = createAuthedClient(token) || supabase;
+  const updates = {};
+  if (body.name !== undefined) updates.name = String(body.name).trim() || user.name;
+  if (body.phone !== undefined) updates.phone = String(body.phone).trim();
+  if (body.altPhone !== undefined) updates.alt_phone = String(body.altPhone).trim();
+  if (body.bio !== undefined) updates.bio = String(body.bio).trim();
+  if (body.avatarUrl !== undefined) updates.avatar_url = String(body.avatarUrl || '');
+  if (body.studioName !== undefined) updates.studio_name = String(body.studioName).trim();
+  if (body.craftSpecialty !== undefined) updates.craft_specialty = String(body.craftSpecialty).trim();
+  if (body.state !== undefined) updates.state = String(body.state).trim();
+  if (body.gstNo !== undefined) updates.gst_no = String(body.gstNo).trim();
+  if (body.iecCode !== undefined) updates.iec_code = String(body.iecCode).trim();
+
+  const { data, error } = await client
+    .from('profiles')
+    .update(updates)
+    .eq('id', user.id)
+    .select(PROFILE_SELECT)
+    .single();
+
+  if (error) throw createHttpError(400, error.message || 'Could not update profile.');
+  return {
+    ...user,
+    name: data.name,
+    phone: data.phone || '',
+    altPhone: data.alt_phone || '',
+    bio: data.bio || '',
+    avatarUrl: data.avatar_url || '',
+    studioName: data.studio_name || '',
+    craftSpecialty: data.craft_specialty || '',
+    state: data.state || '',
+    gstNo: data.gst_no || '',
+    iecCode: data.iec_code || '',
+    karigarId: data.karigar_id || user.karigarId,
+    verified: Boolean(data.verified),
+  };
 }
 
 export async function signupUser({ name, email, password, role }) {

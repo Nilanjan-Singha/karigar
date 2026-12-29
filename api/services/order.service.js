@@ -9,7 +9,7 @@ function createHttpError(status, message) {
   return err;
 }
 
-function mapOrder(row, itemsByOrder = {}) {
+function mapOrder(row, itemsByOrder = {}, imageByProductId = {}) {
   return {
     id: row.id,
     buyerId: row.buyer_id,
@@ -25,6 +25,7 @@ function mapOrder(row, itemsByOrder = {}) {
       id: it.id,
       productId: it.product_id,
       title: it.title,
+      image: it.product_id ? imageByProductId[it.product_id] || '' : '',
       quantity: Number(it.quantity || 1),
       unitPriceInr: Number(it.unit_price_inr || 0),
       unitPriceUsd: Number(it.unit_price_usd || 0),
@@ -112,13 +113,20 @@ export async function listOrders({ user, token }) {
 
   const orderIds = rows.map((r) => r.id);
   const { data: allItems } = await client.from('order_items').select('*').in('order_id', orderIds);
+  const productIds = [...new Set((allItems || []).map((it) => it.product_id).filter(Boolean))];
+  const imageByProductId = {};
+  if (productIds.length > 0) {
+    const { data: prodRows } = await client.from('products').select('id, image_url').in('id', productIds);
+    for (const p of prodRows || []) imageByProductId[p.id] = p.image_url || '';
+  }
+
   const itemsByOrder = {};
   for (const it of allItems || []) {
     if (!itemsByOrder[it.order_id]) itemsByOrder[it.order_id] = [];
     itemsByOrder[it.order_id].push(it);
   }
 
-  return rows.map((r) => mapOrder(r, itemsByOrder));
+  return rows.map((r) => mapOrder(r, itemsByOrder, imageByProductId));
 }
 
 export async function updateOrderStatus({ id, status, user, token }) {

@@ -4,6 +4,7 @@ import {
   Bell,
   Check,
   ChevronRight,
+  Camera,
   Hammer,
   Heart,
   LogOut,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, PRODUCTS, formatPrice } from '../lib/mockData.js';
 import { fetchOrdersApi } from '../lib/orderApi.js';
+import { updateProfileApi } from '../lib/authApi.js';
 
 const ROLE_META = {
   buyer: { label: 'Buyer', icon: ShoppingBag, sub: 'Personal marketplace account' },
@@ -65,20 +67,39 @@ export default function AccountPage({
   };
 
   // Profile details
+  const [editingProfile, setEditingProfile] = useState(false);
   const [profile, setProfile] = useState(() =>
     readStorage(`karigar_profile_${user.id}`, {
       name: user.name || '',
       email: user.email || '',
       phone: user.phone || '',
-      altPhone: '',
-      bio: '',
+      altPhone: user.altPhone || '',
+      bio: user.bio || '',
+      avatarUrl: user.avatarUrl || '',
     })
   );
 
-  // Saved addresses
-  const [addresses, setAddresses] = useState(() =>
-    readStorage(`karigar_addresses_${user.id}`, [])
-  );
+  // Saved addresses (pre-seeded with Jadavpur, Kolkata, WB)
+  const [addresses, setAddresses] = useState(() => {
+    const saved = readStorage(`karigar_addresses_${user.id}`, []);
+    if (saved.length > 0) return saved;
+    const seed = [
+      {
+        id: 'addr-jadavpur',
+        label: 'Home',
+        recipient: user.name || 'Karigar Buyer',
+        phone: user.phone || '+91 98300 00032',
+        line1: 'Jadavpur University Main Road, Jadavpur',
+        city: 'Kolkata',
+        state: 'West Bengal',
+        pincode: '700032',
+        country: 'India',
+        isDefault: true,
+      },
+    ];
+    localStorage.setItem(`karigar_addresses_${user.id}`, JSON.stringify(seed));
+    return seed;
+  });
   const [addrOpen, setAddrOpen] = useState(false);
   const [editingAddrId, setEditingAddrId] = useState(null);
   const [addrDraft, setAddrDraft] = useState({
@@ -122,12 +143,44 @@ export default function AccountPage({
     [wishlist]
   );
 
-  const saveProfile = (e) => {
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') return;
+      const dataUrl = reader.result;
+      setProfile((p) => ({ ...p, avatarUrl: dataUrl }));
+      localStorage.setItem(`karigar_profile_${user.id}`, JSON.stringify({ ...profile, avatarUrl: dataUrl }));
+      try {
+        const updated = await updateProfileApi({ avatarUrl: dataUrl });
+        if (onUpdateUser) onUpdateUser(updated);
+      } catch {
+        if (onUpdateUser) onUpdateUser({ ...user, avatarUrl: dataUrl });
+      }
+      flash('Profile photo updated');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const saveProfile = async (e) => {
     e.preventDefault();
     localStorage.setItem(`karigar_profile_${user.id}`, JSON.stringify(profile));
-    if (onUpdateUser) {
-      onUpdateUser({ ...user, name: profile.name.trim() || user.name, email: profile.email.trim() || user.email, phone: profile.phone });
+    try {
+      const updated = await updateProfileApi({
+        name: profile.name.trim() || user.name,
+        phone: profile.phone,
+        altPhone: profile.altPhone,
+        bio: profile.bio,
+        avatarUrl: profile.avatarUrl || '',
+      });
+      if (onUpdateUser) onUpdateUser(updated);
+    } catch {
+      if (onUpdateUser) {
+        onUpdateUser({ ...user, name: profile.name.trim() || user.name, email: profile.email.trim() || user.email, phone: profile.phone });
+      }
     }
+    setEditingProfile(false);
     flash('Profile details saved');
   };
 
@@ -239,8 +292,7 @@ export default function AccountPage({
         ]
       : role === 'trader'
       ? [{ id: 'alerts', label: 'Cluster Alerts' }]
-      : [{ id: 'overview', label: 'Overview' }]),
-    { id: 'profile', label: 'Edit Details' },
+      : [{ id: 'overview', label: 'Profile' }]),
     { id: 'addresses', label: `Addresses (${addresses.length})` },
     { id: 'orders', label: role === 'trader' ? 'Enquiries' : `Orders (${realOrders.length})` },
     { id: 'wishlist', label: `Wishlist (${wishedProducts.length})` },
@@ -258,9 +310,22 @@ export default function AccountPage({
       <div className="acct-layout">
         <aside className="acct-sidebar">
           <div className="acct-user">
-            <div className="acct-avatar">
-              <RoleIcon size={22} />
-            </div>
+            <label
+              className="acct-avatar"
+              title="Change profile photo"
+              style={{ position: 'relative', cursor: 'pointer', overflow: 'hidden' }}
+            >
+              {profile.avatarUrl || user.avatarUrl ? (
+                <img
+                  src={profile.avatarUrl || user.avatarUrl}
+                  alt={user.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                <RoleIcon size={22} />
+              )}
+              <input type="file" accept="image/*" hidden onChange={handleAvatarUpload} />
+            </label>
             <div>
               <h1 className="acct-name">{profile.name || user.name}</h1>
               <p className="acct-email">{profile.email || user.email}</p>
@@ -317,99 +382,92 @@ export default function AccountPage({
                 </div>
               </div>
 
-              <div className="acct-panel">
+              <form className="acct-panel acct-form" onSubmit={saveProfile}>
                 <div className="acct-panel-head">
-                  <h2>Account Details</h2>
-                  <button type="button" className="pill-btn outline acct-sm-btn" onClick={() => setTab('profile')}>
-                    <Pencil size={13} /> Edit Details
-                  </button>
+                  <h2>Profile Details</h2>
+                  {!editingProfile ? (
+                    <button
+                      type="button"
+                      className="pill-btn outline acct-sm-btn"
+                      onClick={() => setEditingProfile(true)}
+                    >
+                      <Pencil size={13} /> Edit
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setEditingProfile(false)}
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </div>
-                <div className="acct-info-grid">
-                  <div>
-                    <span>Full Name</span>
-                    <strong>{profile.name || user.name}</strong>
-                  </div>
-                  <div>
-                    <span>Email</span>
-                    <strong>{profile.email || user.email}</strong>
-                  </div>
-                  <div>
-                    <span>Phone Number</span>
-                    <strong>{profile.phone || 'Not added yet'}</strong>
-                  </div>
-                  <div>
-                    <span>Preferred Currency</span>
-                    <strong>{currency}</strong>
-                  </div>
+                <div className="acct-form-grid">
+                  <label className="auth-field">
+                    <span className="auth-label">Full Name</span>
+                    <input
+                      className="auth-input"
+                      value={profile.name}
+                      disabled={!editingProfile}
+                      onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                      required
+                    />
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Email Address</span>
+                    <input
+                      type="email"
+                      className="auth-input"
+                      value={profile.email}
+                      disabled={!editingProfile}
+                      onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                      required
+                    />
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Phone Number</span>
+                    <input
+                      type="tel"
+                      className="auth-input"
+                      placeholder="+91 98XXX XXXXX"
+                      value={profile.phone}
+                      disabled={!editingProfile}
+                      onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                    />
+                  </label>
+                  <label className="auth-field">
+                    <span className="auth-label">Alternate Phone</span>
+                    <input
+                      type="tel"
+                      className="auth-input"
+                      placeholder="Optional"
+                      value={profile.altPhone}
+                      disabled={!editingProfile}
+                      onChange={(e) => setProfile({ ...profile, altPhone: e.target.value })}
+                    />
+                  </label>
                 </div>
-                <button type="button" className="pill-btn solid" onClick={onGoCategories}>
-                  Browse Crafts
-                </button>
-              </div>
+                <label className="auth-field" style={{ width: '100%' }}>
+                  <span className="auth-label">Short Bio / Note</span>
+                  <textarea
+                    className="acct-textarea"
+                    rows="3"
+                    disabled={!editingProfile}
+                    placeholder="Optional note about your craft interests or delivery preferences…"
+                    value={profile.bio}
+                    onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                  />
+                </label>
+                {editingProfile && (
+                  <div className="acct-form-foot" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button type="submit" className="pill-btn solid">
+                      Save Changes
+                    </button>
+                  </div>
+                )}
+              </form>
             </div>
-          )}
-
-          {tab === 'profile' && (
-            <form className="acct-panel acct-form" onSubmit={saveProfile}>
-              <h2>Edit Personal Details</h2>
-              <p className="acct-id-note">Keep your contact details up to date for smooth delivery and order alerts.</p>
-              <div className="acct-form-grid">
-                <label className="auth-field">
-                  <span className="auth-label">Full Name</span>
-                  <input
-                    className="auth-input"
-                    value={profile.name}
-                    onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                    required
-                  />
-                </label>
-                <label className="auth-field">
-                  <span className="auth-label">Email Address</span>
-                  <input
-                    type="email"
-                    className="auth-input"
-                    value={profile.email}
-                    onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                    required
-                  />
-                </label>
-                <label className="auth-field">
-                  <span className="auth-label">Phone Number</span>
-                  <input
-                    type="tel"
-                    className="auth-input"
-                    placeholder="+91 98XXX XXXXX"
-                    value={profile.phone}
-                    onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                  />
-                </label>
-                <label className="auth-field">
-                  <span className="auth-label">Alternate Phone</span>
-                  <input
-                    type="tel"
-                    className="auth-input"
-                    placeholder="Optional"
-                    value={profile.altPhone}
-                    onChange={(e) => setProfile({ ...profile, altPhone: e.target.value })}
-                  />
-                </label>
-              </div>
-              <label className="auth-field" style={{ width: '100%' }}>
-                <span className="auth-label">Short Bio / Note</span>
-                <textarea
-                  className="acct-textarea"
-                  rows="3"
-                  placeholder="Optional note about your craft interests or delivery preferences…"
-                  value={profile.bio}
-                  onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                />
-              </label>
-              <div className="acct-form-foot">
-                <button type="submit" className="pill-btn solid">
-                  Save Changes
-                </button>
-              </div>
-            </form>
           )}
 
           {tab === 'addresses' && (
@@ -780,12 +838,20 @@ export default function AccountPage({
                         </div>
                       </div>
                       {o.items?.length > 0 && (
-                        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'grid', gap: 2 }}>
-                          {o.items.map((it) => (
-                            <div key={it.id || it.title}>
-                              {it.title} × {it.quantity} — {formatPrice(it.unitPriceInr * it.quantity, currency)}
-                            </div>
-                          ))}
+                        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'grid', gap: 8, marginTop: 4 }}>
+                          {o.items.map((it) => {
+                            const img = it.image || PRODUCTS.find((p) => p.id === it.productId)?.image || '';
+                            return (
+                              <div key={it.id || it.title} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                {img && (
+                                  <img src={img} alt={it.title} style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
+                                )}
+                                <span>
+                                  {it.title} × {it.quantity} — {formatPrice(it.unitPriceInr * it.quantity, currency)}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

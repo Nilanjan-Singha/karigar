@@ -30,6 +30,7 @@ import {
 import { formatPrice } from '../lib/mockData.js';
 import { createProductApi, deleteProductApi, updateProductApi } from '../lib/productApi.js';
 import { fetchOrdersApi, updateOrderStatusApi } from '../lib/orderApi.js';
+import { updateProfileApi } from '../lib/authApi.js';
 import { SCHEME_LOGOS, TRADES, checkVishwakarma, evaluateAllSchemes } from '../lib/schemesData.js';
 import { QRCodeSVG } from 'qrcode.react';
 
@@ -58,6 +59,7 @@ export default function UnifiedDashboard({
   currency,
   onChangeCurrency,
   onLogout,
+  onUpdateUser,
   products = [],
   categories = [],
   schemes = [],
@@ -100,6 +102,7 @@ export default function UnifiedDashboard({
   });
 
   const [orders, setOrders] = useState([]);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   React.useEffect(() => {
     let active = true;
@@ -116,7 +119,11 @@ export default function UnifiedDashboard({
             qty: o.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1,
             totalInr: Number(o.totalInr || 0),
             stage: STATUS_TO_STAGE[o.status] ?? 1,
+            status: o.status || 'confirmed',
             date: o.createdAt ? o.createdAt.slice(0, 10) : '',
+            trackingCode: o.trackingCode || '',
+            shippingAddress: o.shippingAddress || null,
+            items: o.items || [],
           }))
         );
       })
@@ -264,6 +271,71 @@ export default function UnifiedDashboard({
     notes: '',
     image: '',
   });
+
+  // Profile editing state (synced to Supabase profiles)
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    name: user.name || '',
+    phone: user.phone || '',
+    altPhone: user.altPhone || '',
+    studioName: user.studioName || '',
+    craftSpecialty: user.craftSpecialty || '',
+    state: user.state || '',
+    gstNo: user.gstNo || '',
+    iecCode: user.iecCode || '',
+    bio: user.bio || '',
+    avatarUrl: user.avatarUrl || '',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  React.useEffect(() => {
+    setProfileForm({
+      name: user.name || '',
+      phone: user.phone || '',
+      altPhone: user.altPhone || '',
+      studioName: user.studioName || '',
+      craftSpecialty: user.craftSpecialty || '',
+      state: user.state || '',
+      gstNo: user.gstNo || '',
+      iecCode: user.iecCode || '',
+      bio: user.bio || '',
+      avatarUrl: user.avatarUrl || '',
+    });
+  }, [user]);
+
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') return;
+      const dataUrl = reader.result;
+      setProfileForm((p) => ({ ...p, avatarUrl: dataUrl }));
+      try {
+        const updated = await updateProfileApi({ avatarUrl: dataUrl });
+        if (onUpdateUser) onUpdateUser(updated);
+        notify('Profile photo updated');
+      } catch (err) {
+        notify(err.message || 'Could not update photo');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const updated = await updateProfileApi(profileForm);
+      if (onUpdateUser) onUpdateUser(updated);
+      setEditingProfile(false);
+      notify('Profile saved to database');
+    } catch (err) {
+      notify(err.message || 'Could not update profile');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   // Scheme eligibility checker state
   const [eligForm, setEligForm] = useState({
@@ -414,7 +486,8 @@ export default function UnifiedDashboard({
     const nextStage = target.stage + 1;
     try {
       await updateOrderStatusApi(id, STAGE_KEYS[nextStage]);
-      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, stage: nextStage } : o)));
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, stage: nextStage, status: STAGE_KEYS[nextStage] } : o)));
+      setSelectedOrder((prev) => (prev && prev.id === id ? { ...prev, stage: nextStage, status: STAGE_KEYS[nextStage] } : prev));
       notify(`Order marked ${ORDER_STAGES[nextStage]}`);
     } catch (err) {
       notify(err.message || 'Could not update order status');
@@ -603,15 +676,39 @@ export default function UnifiedDashboard({
         </nav>
 
         <div className="ud-sidebar-foot">
-          <div className="ud-user-chip" title={`${user.name} (${roleLabel})`}>
-            <span className="ud-avatar">{user.name.charAt(0).toUpperCase()}</span>
+          <button
+            type="button"
+            className={`ud-user-chip ${tab === 'profile' ? 'is-active' : ''}`}
+            title="Edit profile"
+            onClick={() => setTab('profile')}
+            style={{
+              width: '100%',
+              border: 0,
+              background: tab === 'profile' ? 'rgba(23,23,22,0.06)' : 'transparent',
+              borderRadius: 12,
+              cursor: 'pointer',
+              textAlign: 'left',
+              padding: 6,
+            }}
+          >
+            <span className="ud-avatar" style={{ overflow: 'hidden' }}>
+              {profileForm.avatarUrl || user.avatarUrl ? (
+                <img
+                  src={profileForm.avatarUrl || user.avatarUrl}
+                  alt={user.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                user.name.charAt(0).toUpperCase()
+              )}
+            </span>
             {!collapsed && (
               <div className="ud-user-meta">
                 <strong>{user.name}</strong>
-                <span>{roleLabel} Account</span>
+                <span>{user.karigarId || `${roleLabel} Account`}</span>
               </div>
             )}
-          </div>
+          </button>
           <button type="button" className="ud-logout-btn" title="Log out" onClick={onLogout}>
             <LogOut size={16} />
             {!collapsed && <span>Log out</span>}
@@ -623,7 +720,7 @@ export default function UnifiedDashboard({
         <header className="ud-topbar">
           <div>
             <span className="ud-topbar-role">{roleLabel} Workspace</span>
-            <h1>{navItems.find((n) => n.id === tab)?.label}</h1>
+            <h1>{tab === 'profile' ? 'Profile' : navItems.find((n) => n.id === tab)?.label}</h1>
           </div>
           <div className="ud-topbar-actions">
             <select
@@ -767,18 +864,26 @@ export default function UnifiedDashboard({
                         ))
                       : orders.length === 0
                       ? <p style={{ fontSize: 13, color: 'var(--muted)', padding: '12px 0' }}>No orders placed yet.</p>
-                      : orders.slice(0, 4).map((o) => (
-                          <div className="ud-ov-order-row" key={o.id}>
-                            <div>
-                              <strong>{o.party}</strong>
-                              <span>{o.item}</span>
+                      : orders.slice(0, 4).map((o) => {
+                          const thumb = o.items?.[0]?.image || PRODUCTS.find((p) => p.id === o.items?.[0]?.productId)?.image || '';
+                          return (
+                          <div className="ud-ov-order-row" key={o.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedOrder(o)}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                              {thumb && (
+                                <img src={thumb} alt={o.item} style={{ width: 42, height: 42, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                              )}
+                              <div style={{ minWidth: 0 }}>
+                                <strong>{o.party}</strong>
+                                <span>{o.item}</span>
+                              </div>
                             </div>
                             <div className="ud-ov-order-right">
                               <strong>{formatPrice(o.totalInr, currency)}</strong>
                               <span className={`seller-stage-pill stage-${o.stage}`}>{ORDER_STAGES[o.stage]}</span>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                   </div>
                 </div>
               </div>
@@ -1128,15 +1233,22 @@ export default function UnifiedDashboard({
                 {orders.length === 0 ? (
                   <p style={{ fontSize: 13.5, color: 'var(--muted)', padding: '16px 0' }}>No orders placed yet.</p>
                 ) : (
-                  orders.map((o) => (
+                  orders.map((o) => {
+                    const thumb = o.items?.[0]?.image || PRODUCTS.find((p) => p.id === o.items?.[0]?.productId)?.image || '';
+                    return (
                   <div className="seller-req-card" key={o.id}>
                     <div className="seller-req-top">
-                      <div>
-                        <span className="seller-req-id">{o.id} · {o.date}</span>
-                        <h3>{o.item}</h3>
-                        <p className="seller-req-buyer">
-                          {o.party} ({o.country}) · Qty {o.qty} · <strong>{formatPrice(o.totalInr, currency)}</strong>
-                        </p>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                        {thumb && (
+                          <img src={thumb} alt={o.item} style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
+                        )}
+                        <div>
+                          <span className="seller-req-id">{o.id} · {o.date}</span>
+                          <h3>{o.item}</h3>
+                          <p className="seller-req-buyer">
+                            {o.party} ({o.country}) · Qty {o.qty} · <strong>{formatPrice(o.totalInr, currency)}</strong>
+                          </p>
+                        </div>
                       </div>
                       <span className={`seller-stage-pill stage-${o.stage}`}>{ORDER_STAGES[o.stage]}</span>
                     </div>
@@ -1146,16 +1258,22 @@ export default function UnifiedDashboard({
                           <span key={st} className={`seller-stage-dot ${idx <= o.stage ? 'done' : ''}`} />
                         ))}
                       </div>
-                      {o.stage < 5 ? (
-                        <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => advanceOrder(o.id)}>
-                          Mark {ORDER_STAGES[o.stage + 1]}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <button type="button" className="pill-btn outline acct-sm-btn" onClick={() => setSelectedOrder(o)}>
+                          View Details
                         </button>
-                      ) : (
-                        <span className="seller-done-label"><ShieldCheck size={14} /> Delivered</span>
-                      )}
+                        {o.stage < 5 ? (
+                          <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => advanceOrder(o.id)}>
+                            Mark {ORDER_STAGES[o.stage + 1]}
+                          </button>
+                        ) : (
+                          <span className="seller-done-label"><ShieldCheck size={14} /> Delivered</span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1536,6 +1654,166 @@ export default function UnifiedDashboard({
             </div>
           )}
 
+          {tab === 'profile' && (
+            <form className="acct-panel" onSubmit={handleSaveProfile} style={{ display: 'grid', gap: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <label
+                    className="ud-avatar"
+                    title="Change profile photo"
+                    style={{ width: 56, height: 56, fontSize: 22, cursor: 'pointer', overflow: 'hidden' }}
+                  >
+                    {profileForm.avatarUrl || user.avatarUrl ? (
+                      <img
+                        src={profileForm.avatarUrl || user.avatarUrl}
+                        alt={user.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      user.name.charAt(0).toUpperCase()
+                    )}
+                    <input type="file" accept="image/*" hidden onChange={handleAvatarUpload} />
+                  </label>
+                  <div>
+                    <h2 style={{ margin: 0 }}>{user.name}</h2>
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      {user.email} · {roleLabel}
+                      {user.karigarId ? ` · ${user.karigarId}` : ''}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {user.verified && (
+                    <span className="seller-status-pill" style={{ position: 'static', background: '#e4f3ea', color: '#1f623d' }}>
+                      Verified Studio
+                    </span>
+                  )}
+                  {!editingProfile ? (
+                    <button type="button" className="pill-btn outline acct-sm-btn" onClick={() => setEditingProfile(true)}>
+                      <Pencil size={13} /> Edit
+                    </button>
+                  ) : (
+                    <button type="button" className="text-link" onClick={() => setEditingProfile(false)}>
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="acct-form-grid">
+                <label className="auth-field">
+                  <span className="auth-label">Full Name</span>
+                  <input
+                    className="auth-input"
+                    value={profileForm.name}
+                    disabled={!editingProfile}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                    required
+                  />
+                </label>
+                <label className="auth-field">
+                  <span className="auth-label">Email (Read-only)</span>
+                  <input className="auth-input" value={user.email} disabled style={{ opacity: 0.7 }} />
+                </label>
+                <label className="auth-field">
+                  <span className="auth-label">Phone Number</span>
+                  <input
+                    className="auth-input"
+                    placeholder="+91 98765 43210"
+                    value={profileForm.phone}
+                    disabled={!editingProfile}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                  />
+                </label>
+                <label className="auth-field">
+                  <span className="auth-label">Alternate Phone</span>
+                  <input
+                    className="auth-input"
+                    placeholder="Optional"
+                    value={profileForm.altPhone}
+                    disabled={!editingProfile}
+                    onChange={(e) => setProfileForm({ ...profileForm, altPhone: e.target.value })}
+                  />
+                </label>
+                <label className="auth-field">
+                  <span className="auth-label">{isTrader ? 'Business Name' : 'Studio / Workshop Name'}</span>
+                  <input
+                    className="auth-input"
+                    placeholder={isTrader ? 'e.g. Jaipur Craft Exports' : 'e.g. Meera Pottery Studio'}
+                    value={profileForm.studioName}
+                    disabled={!editingProfile}
+                    onChange={(e) => setProfileForm({ ...profileForm, studioName: e.target.value })}
+                  />
+                </label>
+                <label className="auth-field">
+                  <span className="auth-label">State / Region</span>
+                  <input
+                    className="auth-input"
+                    placeholder="e.g. Rajasthan"
+                    value={profileForm.state}
+                    disabled={!editingProfile}
+                    onChange={(e) => setProfileForm({ ...profileForm, state: e.target.value })}
+                  />
+                </label>
+                {isTrader ? (
+                  <>
+                    <label className="auth-field">
+                      <span className="auth-label">GST Number</span>
+                      <input
+                        className="auth-input"
+                        placeholder="Optional"
+                        value={profileForm.gstNo}
+                        disabled={!editingProfile}
+                        onChange={(e) => setProfileForm({ ...profileForm, gstNo: e.target.value })}
+                      />
+                    </label>
+                    <label className="auth-field">
+                      <span className="auth-label">IEC Code</span>
+                      <input
+                        className="auth-input"
+                        placeholder="Optional"
+                        value={profileForm.iecCode}
+                        disabled={!editingProfile}
+                        onChange={(e) => setProfileForm({ ...profileForm, iecCode: e.target.value })}
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <label className="auth-field">
+                    <span className="auth-label">Craft Specialty</span>
+                    <input
+                      className="auth-input"
+                      placeholder="e.g. Jaipur Blue Pottery, Kantha"
+                      value={profileForm.craftSpecialty}
+                      disabled={!editingProfile}
+                      onChange={(e) => setProfileForm({ ...profileForm, craftSpecialty: e.target.value })}
+                    />
+                  </label>
+                )}
+              </div>
+
+              <label className="auth-field">
+                <span className="auth-label">{isTrader ? 'About Your Business' : 'About Your Craft & Workshop'}</span>
+                <textarea
+                  className="acct-textarea"
+                  rows="3"
+                  disabled={!editingProfile}
+                  placeholder="Share your workshop story, heritage, or sourcing focus…"
+                  value={profileForm.bio}
+                  onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                />
+              </label>
+
+              {editingProfile && (
+                <div>
+                  <button type="submit" className="pill-btn solid" disabled={savingProfile}>
+                    {savingProfile ? 'Saving…' : 'Save Profile'}
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
+
           {tab === 'settings' && (
             <div className="acct-panel">
               <h2>{roleLabel} Settings</h2>
@@ -1607,6 +1885,97 @@ export default function UnifiedDashboard({
                 <button type="submit" className="pill-btn solid">Send RFQ</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {selectedOrder && (
+        <div className="modal-center-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedOrder(null)}>
+          <div className="seller-modal modal-slide-up" style={{ maxWidth: 540, borderRadius: 20 }} onClick={(e) => e.stopPropagation()}>
+            <div className="seller-modal-head">
+              <div>
+                <h2 style={{ marginBottom: 2 }}>Order {selectedOrder.id}</h2>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Placed {selectedOrder.date || 'recently'}
+                  {selectedOrder.trackingCode ? ` · Payment ${selectedOrder.trackingCode}` : ''}
+                </span>
+              </div>
+              <button type="button" className="cart-close-btn" onClick={() => setSelectedOrder(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="seller-modal-body" style={{ gap: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <span className={`seller-stage-pill stage-${selectedOrder.stage}`}>{ORDER_STAGES[selectedOrder.stage]}</span>
+                <strong style={{ fontSize: 18 }}>{formatPrice(selectedOrder.totalInr, currency)}</strong>
+              </div>
+
+              <div style={{ border: '1px solid rgba(23,23,22,0.12)', borderRadius: 12, padding: 14, display: 'grid', gap: 4, fontSize: 13 }}>
+                <strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: 4 }}>
+                  Shipping Address
+                </strong>
+                <div><strong>{selectedOrder.shippingAddress?.fullName || selectedOrder.party}</strong></div>
+                {selectedOrder.shippingAddress?.phone && <div>{selectedOrder.shippingAddress.phone}</div>}
+                {selectedOrder.shippingAddress?.line1 && <div>{selectedOrder.shippingAddress.line1}</div>}
+                <div>
+                  {[
+                    selectedOrder.shippingAddress?.city,
+                    selectedOrder.shippingAddress?.state,
+                    selectedOrder.shippingAddress?.postalCode,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </div>
+                <div>{selectedOrder.shippingAddress?.country || selectedOrder.country}</div>
+                {selectedOrder.shippingAddress?.paymentMethod && (
+                  <div style={{ marginTop: 4, fontSize: 12, color: 'var(--muted)', textTransform: 'capitalize' }}>
+                    Payment method: {selectedOrder.shippingAddress.paymentMethod}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ border: '1px solid rgba(23,23,22,0.12)', borderRadius: 12, padding: 14, display: 'grid', gap: 8, fontSize: 13 }}>
+                <strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                  Order Contents ({selectedOrder.qty})
+                </strong>
+                {selectedOrder.items?.length > 0 ? (
+                  selectedOrder.items.map((it) => {
+                    const img = it.image || PRODUCTS.find((p) => p.id === it.productId)?.image || '';
+                    return (
+                      <div key={it.id || it.title} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          {img && (
+                            <img src={img} alt={it.title} style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
+                          )}
+                          <span>
+                            {it.title} <strong>× {it.quantity}</strong>
+                          </span>
+                        </div>
+                        <strong>{formatPrice(Number(it.unitPriceInr || 0) * Number(it.quantity || 1), currency)}</strong>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{selectedOrder.item} × {selectedOrder.qty}</span>
+                    <strong>{formatPrice(selectedOrder.totalInr, currency)}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="seller-modal-foot" style={{ justifyContent: 'space-between' }}>
+                <button type="button" className="pill-btn outline acct-sm-btn" onClick={() => setSelectedOrder(null)}>
+                  Close
+                </button>
+                {selectedOrder.stage < 5 ? (
+                  <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => advanceOrder(selectedOrder.id)}>
+                    Mark {ORDER_STAGES[selectedOrder.stage + 1]}
+                  </button>
+                ) : (
+                  <span className="seller-done-label"><ShieldCheck size={14} /> Delivered</span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

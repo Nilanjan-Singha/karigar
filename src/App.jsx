@@ -455,6 +455,10 @@ export default function App() {
         currency={currency}
         onChangeCurrency={setCurrency}
         onLogout={handleLogout}
+        onUpdateUser={(nextUser) => {
+          setUser(nextUser);
+          localStorage.setItem('karigar_session', JSON.stringify(nextUser));
+        }}
         products={dbProducts}
         categories={dbCategories}
         schemes={dbSchemes}
@@ -554,9 +558,20 @@ export default function App() {
               className={`nav-icon-btn nav-profile-btn ${user ? 'signed-in' : ''}`}
               aria-label="Profile"
               title={user ? `${user.name} (${user.role})` : 'Log in / Sign up'}
+              style={user?.avatarUrl ? { padding: 0, overflow: 'hidden' } : undefined}
               onClick={openAuthPage}
             >
-              {user ? user.name.charAt(0).toUpperCase() : <User size={18} strokeWidth={1.75} />}
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                />
+              ) : user ? (
+                user.name.charAt(0).toUpperCase()
+              ) : (
+                <User size={18} strokeWidth={1.75} />
+              )}
             </button>
           </div>
         </div>
