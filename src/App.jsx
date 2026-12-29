@@ -25,6 +25,8 @@ import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
 import PassportVerifyPage from './components/PassportVerifyPage.jsx';
 import CheckoutPage from './components/CheckoutPage.jsx';
+import AboutPage from './components/AboutPage.jsx';
+import ContactPage from './components/ContactPage.jsx';
 import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
 import { fetchCatalog, fetchSchemes } from './lib/catalogApi.js';
 import {
@@ -48,6 +50,8 @@ function routeFromPath(pathname) {
   if (clean === '/login') return { page: 'auth', authMode: 'login' };
   if (clean === '/signup') return { page: 'auth', authMode: 'signup' };
   if (clean === '/checkout') return { page: 'checkout', authMode: 'login' };
+  if (clean === '/about') return { page: 'about', authMode: 'login' };
+  if (clean === '/contact') return { page: 'contact', authMode: 'login' };
   if (clean === '/me' || clean === '/create') return { page: 'account', authMode: 'login' };
   const verifyMatch = clean.match(/^\/verify\/([^/]+)$/);
   if (verifyMatch) {
@@ -73,6 +77,8 @@ function routeFromPath(pathname) {
 function pathForPage(page, authMode = 'login', categorySlug = '') {
   if (page === 'auth') return authMode === 'signup' ? '/signup' : '/login';
   if (page === 'checkout') return '/checkout';
+  if (page === 'about') return '/about';
+  if (page === 'contact') return '/contact';
   if (page === 'account') return '/me';
   if (page === 'categories') return categorySlug ? `/categories/${categorySlug}` : '/categories';
   return '/';
@@ -500,8 +506,16 @@ export default function App() {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                   if (item.id === 'categories') openCategoryPage('All', '');
-                  if (item.id === 'about') scrollTo('passport-banner');
-                  if (item.id === 'contact') scrollTo('footer');
+                  if (item.id === 'about') {
+                    navigateTo('about');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                  if (item.id === 'contact') {
+                    navigateTo('contact');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
                 }}
               >
                 {item.label}
@@ -645,6 +659,30 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onGoCategories={() => openCategoryPage('All', '')}
+        />
+      ) : page === 'contact' ? (
+        <ContactPage
+          user={user}
+          onGoHome={() => {
+            navigateTo('home');
+            setSelectedProduct(null);
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : page === 'about' ? (
+        <AboutPage
+          onGoHome={() => {
+            navigateTo('home');
+            setSelectedProduct(null);
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onGoCategories={() => openCategoryPage('All', '')}
+          onGoSignup={() => {
+            navigateTo('auth', 'signup');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       ) : page === 'checkout' ? (
         <CheckoutPage
@@ -958,7 +996,7 @@ export default function App() {
                 <li><button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Home</button></li>
                 <li><button type="button" onClick={() => scrollTo('curated')}>Shop Crafts</button></li>
                 <li><button type="button" onClick={() => scrollTo('categories')}>Categories</button></li>
-                <li><button type="button" onClick={() => scrollTo('passport-banner')}>About Us</button></li>
+                <li><button type="button" onClick={() => { navigateTo('about'); setActiveNav('about'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>About Us</button></li>
               </ul>
             </div>
 
