@@ -19,8 +19,6 @@ import AuthPage from './components/AuthPage.jsx';
 import AccountPage from './components/AccountPage.jsx';
 import ProductDetailPage from './components/ProductDetailPage.jsx';
 import CartPanel from './components/CartPanel.jsx';
-import ArtisanDashboard from './components/ArtisanDashboard.jsx';
-import TraderDashboard from './components/TraderDashboard.jsx';
 import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
 import PassportVerifyPage from './components/PassportVerifyPage.jsx';
@@ -691,32 +689,6 @@ export default function App() {
           onLogout={handleLogout}
           onGoHome={() => {
             navigateTo('home');
-            setActiveNav('explore');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      ) : page === 'account' && user && user.role === 'artisan' ? (
-        <ArtisanDashboard
-          user={user}
-          currency={currency}
-          onLogout={handleLogout}
-          onSelectProduct={openProductPage}
-          onGoHome={() => {
-            navigateTo('home');
-              setSelectedProduct(null);
-            setActiveNav('explore');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      ) : page === 'account' && user && user.role === 'trader' ? (
-        <TraderDashboard
-          user={user}
-          currency={currency}
-          onLogout={handleLogout}
-          onSelectProduct={openProductPage}
-          onGoHome={() => {
-            navigateTo('home');
-              setSelectedProduct(null);
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
