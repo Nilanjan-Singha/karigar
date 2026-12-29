@@ -18,6 +18,9 @@ import CategoryPage from './components/CategoryPage.jsx';
 import AuthPage from './components/AuthPage.jsx';
 import AccountPage from './components/AccountPage.jsx';
 import ProductDetailPage from './components/ProductDetailPage.jsx';
+import CartPanel from './components/CartPanel.jsx';
+import ArtisanDashboard from './components/ArtisanDashboard.jsx';
+import TraderDashboard from './components/TraderDashboard.jsx';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
@@ -39,7 +42,14 @@ export default function App() {
   const [homeSort, setHomeSort] = useState('featured');
   const [catPage, setCatPage] = useState(0);
   const [searchText, setSearchText] = useState('');
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('karigar_cart') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [cartOpen, setCartOpen] = useState(false);
   const [wishlist, setWishlist] = useState([]);
   const [toast, setToast] = useState('');
   const [user, setUser] = useState(() => {
@@ -74,14 +84,45 @@ export default function App() {
     });
   };
 
+  const persistCart = (next) => {
+    setCart(next);
+    localStorage.setItem('karigar_cart', JSON.stringify(next));
+  };
+
   const addToCart = (item, e) => {
     if (e) e.stopPropagation();
     setCart((prev) => {
       const found = prev.find((i) => i.id === item.id);
-      if (found) return prev.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i));
-      return [...prev, { id: item.id, title: item.title, qty: 1 }];
+      const next = found
+        ? prev.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i))
+        : [...prev, { id: item.id, title: item.title, qty: 1 }];
+      localStorage.setItem('karigar_cart', JSON.stringify(next));
+      return next;
     });
     showToast(`Added "${item.title}" to cart`);
+  };
+
+  const updateCartQty = (id, nextQty) => {
+    if (nextQty <= 0) {
+      persistCart(cart.filter((i) => i.id !== id));
+      return;
+    }
+    persistCart(cart.map((i) => (i.id === id ? { ...i, qty: nextQty } : i)));
+  };
+
+  const removeFromCart = (id) => {
+    persistCart(cart.filter((i) => i.id !== id));
+  };
+
+  const clearCart = () => {
+    persistCart([]);
+    showToast('Cart cleared');
+  };
+
+  const handleCheckout = (subtotalInr, totalQty) => {
+    persistCart([]);
+    setCartOpen(false);
+    showToast(`Order placed for ${totalQty} item(s) · ${formatPrice(subtotalInr, currency)}`);
   };
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
@@ -264,7 +305,7 @@ export default function App() {
               className="nav-icon-btn"
               aria-label="Cart"
               title="Cart"
-              onClick={() => showToast(`Cart has ${cartCount} item(s)`)}
+              onClick={() => setCartOpen((o) => !o)}
             >
               <ShoppingBag size={18} strokeWidth={1.75} />
               {cartCount > 0 && <span className="nav-badge">{cartCount}</span>}
@@ -288,6 +329,30 @@ export default function App() {
           user={user}
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
+          onGoHome={() => {
+            setPage('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : page === 'account' && user && user.role === 'artisan' ? (
+        <ArtisanDashboard
+          user={user}
+          currency={currency}
+          onLogout={handleLogout}
+          onSelectProduct={openProductPage}
+          onGoHome={() => {
+            setPage('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : page === 'account' && user && user.role === 'trader' ? (
+        <TraderDashboard
+          user={user}
+          currency={currency}
+          onLogout={handleLogout}
+          onSelectProduct={openProductPage}
           onGoHome={() => {
             setPage('home');
             setActiveNav('explore');
@@ -655,6 +720,17 @@ export default function App() {
           onClose={() => setSelectedProduct(null)}
         />
       )}
+
+      <CartPanel
+        cart={cart}
+        currency={currency}
+        open={cartOpen}
+        onOpenChange={setCartOpen}
+        onUpdateQty={updateCartQty}
+        onRemove={removeFromCart}
+        onClear={clearCart}
+        onCheckout={handleCheckout}
+      />
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
