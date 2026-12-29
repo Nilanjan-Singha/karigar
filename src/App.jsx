@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import HeritageSkyline from './components/HeritageSkyline.jsx';
+import CategoryPage from './components/CategoryPage.jsx';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
@@ -24,10 +25,14 @@ import {
 } from './lib/mockData.js';
 
 export default function App() {
+  const [page, setPage] = useState('home');
+  const [catSeed, setCatSeed] = useState({ category: 'All', search: '', key: 0 });
   const [activeNav, setActiveNav] = useState('explore');
   const [slideIdx, setSlideIdx] = useState(0);
   const [currency, setCurrency] = useState('INR');
   const [activeCategory, setActiveCategory] = useState('All');
+  const [homePriceRange, setHomePriceRange] = useState('all');
+  const [homeSort, setHomeSort] = useState('featured');
   const [catPage, setCatPage] = useState(0);
   const [searchText, setSearchText] = useState('');
   const [cart, setCart] = useState([]);
@@ -73,21 +78,57 @@ export default function App() {
 
   const newArrivalsFiltered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return PRODUCTS.filter((p) => {
+    const isDefaultView =
+      activeCategory === 'All' &&
+      homePriceRange === 'all' &&
+      homeSort === 'featured' &&
+      !q;
+
+    if (isDefaultView) {
+      return PRODUCTS.slice(4, 12);
+    }
+
+    const list = PRODUCTS.filter((p) => {
       if (activeCategory !== 'All' && p.category !== activeCategory) return false;
+      const inr = p.priceInr || Math.round((p.priceUsd || 0) * 84);
+      if (homePriceRange === 'under-1500' && inr > 1499) return false;
+      if (homePriceRange === '1500-3500' && (inr < 1500 || inr > 3500)) return false;
+      if (homePriceRange === '3500-6000' && (inr < 3501 || inr > 6000)) return false;
+      if (homePriceRange === 'over-6000' && inr < 6001) return false;
       if (q && !`${p.title} ${p.craft} ${p.maker} ${p.place} ${p.state} ${p.category}`.toLowerCase().includes(q)) {
         return false;
       }
       return true;
-    }).slice(0, 8);
-  }, [activeCategory, searchText]);
+    });
+    const sorted = [...list];
+    if (homeSort === 'price-asc') sorted.sort((a, b) => (a.priceInr || 0) - (b.priceInr || 0));
+    if (homeSort === 'price-desc') sorted.sort((a, b) => (b.priceInr || 0) - (a.priceInr || 0));
+    if (homeSort === 'newest') sorted.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    return sorted.slice(0, 8);
+  }, [activeCategory, homePriceRange, homeSort, searchText]);
 
   const bestSellersRow = useMemo(() => {
-    const giFirst = [...PRODUCTS].sort((a, b) => Number(Boolean(b.giTag)) - Number(Boolean(a.giTag)));
+    const rest = PRODUCTS.slice(12);
+    const giFirst = [...rest].sort((a, b) => Number(Boolean(b.giTag)) - Number(Boolean(a.giTag)));
     return giFirst.slice(0, 4);
   }, []);
 
+  const openCategoryPage = (category = 'All', search = '') => {
+    setCatSeed((prev) => ({ category, search, key: prev.key + 1 }));
+    setPage('categories');
+    setActiveNav('categories');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const scrollTo = (id) => {
+    if (page !== 'home') {
+      setPage('home');
+      window.setTimeout(() => {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -131,6 +172,7 @@ export default function App() {
             className="wordmark"
             aria-label="Karigar home"
             onClick={() => {
+              setPage('home');
               setActiveNav('explore');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -147,11 +189,9 @@ export default function App() {
                 onClick={() => {
                   setActiveNav(item.id);
                   if (item.id === 'explore') scrollTo('curated');
-                  if (item.id === 'categories') scrollTo('categories');
-                  if (item.id === 'new-arrivals') scrollTo('new-arrivals');
-                  if (item.id === 'best-sellers') scrollTo('best-sellers');
-                  if (item.id === 'passports') scrollTo('passport-banner');
-                  if (item.id === 'schemes') scrollTo('passport-banner');
+                  if (item.id === 'categories') openCategoryPage('All', '');
+                  if (item.id === 'about') scrollTo('passport-banner');
+                  if (item.id === 'contact') scrollTo('footer');
                 }}
               >
                 {item.label}
@@ -205,6 +245,22 @@ export default function App() {
         </div>
       </header>
 
+      {page === 'categories' ? (
+        <CategoryPage
+          key={catSeed.key}
+          initialCategory={catSeed.category}
+          initialSearch={catSeed.search}
+          currency={currency}
+          wishlist={wishlist}
+          onToggleWishlist={toggleWishlist}
+          onAddToCart={addToCart}
+          onGoHome={() => {
+            setPage('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : (
       <main>
                 <section className="banner-carousel" aria-label="Promotional banners">
           <div className="wrap">
@@ -273,10 +329,10 @@ export default function App() {
             <div className="section-head">
               <div>
                 <div className="section-eyebrow">Curated Editions</div>
-                <h2 className="section-title">Featured Objects</h2>
+                <h2 className="section-title">Featured</h2>
                 <p className="section-sub">Small-batch pieces selected directly from heritage workshops across India.</p>
               </div>
-              <button type="button" className="text-link" onClick={() => scrollTo('new-arrivals')}>
+              <button type="button" className="text-link" onClick={() => openCategoryPage('All', '')}>
                 View all pieces
               </button>
             </div>
@@ -301,13 +357,10 @@ export default function App() {
                   className="cat-circle-item"
                   onClick={() => {
                     if (cat.query) {
-                      setActiveCategory('All');
-                      setSearchText(cat.query);
+                      openCategoryPage('All', cat.query);
                     } else {
-                      setActiveCategory(cat.name);
-                      setSearchText('');
+                      openCategoryPage(cat.name, '');
                     }
-                    scrollTo('new-arrivals');
                   }}
                 >
                   <div className="cat-disc" style={{ padding: 0 }}>
@@ -344,16 +397,45 @@ export default function App() {
             </div>
 
             <div className="filter-strip">
-              {['All', ...CATEGORY_META.slice(0, 8).map((c) => c.name)].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`filter-tab ${activeCategory === cat ? 'active' : ''}`}
-                  onClick={() => setActiveCategory(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
+              <select
+                className="catpage-sort-select"
+                value={activeCategory}
+                onChange={(e) => setActiveCategory(e.target.value)}
+                aria-label="Filter by category"
+              >
+                <option value="All">Category: All</option>
+                {CATEGORY_META.slice(0, 8).map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="catpage-sort-select"
+                value={homePriceRange}
+                onChange={(e) => setHomePriceRange(e.target.value)}
+                aria-label="Filter by price range"
+              >
+                <option value="all">Price: All prices</option>
+                <option value="under-1500">Under ₹1,500</option>
+                <option value="1500-3500">₹1,500 – ₹3,500</option>
+                <option value="3500-6000">₹3,500 – ₹6,000</option>
+                <option value="over-6000">Over ₹6,000</option>
+              </select>
+
+              <select
+                className="catpage-sort-select"
+                value={homeSort}
+                onChange={(e) => setHomeSort(e.target.value)}
+                aria-label="Sort products"
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="newest">Newest</option>
+              </select>
+
               <label className="search-inline">
                 <Search size={14} color="var(--subtle)" />
                 <input
@@ -427,6 +509,7 @@ export default function App() {
           </div>
         </section>
       </main>
+      )}
 
             <footer className="footer" id="footer">
         <div className="wrap">

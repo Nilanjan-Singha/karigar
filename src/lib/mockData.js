@@ -66,10 +66,8 @@ export const BANNER_SLIDES = [
 export const NAV_ITEMS = [
   { id: 'explore', label: 'Explore' },
   { id: 'categories', label: 'Categories' },
-  { id: 'new-arrivals', label: 'New Arrivals' },
-  { id: 'best-sellers', label: 'Best Sellers' },
-  { id: 'passports', label: 'Passports' },
-  { id: 'schemes', label: 'Schemes' },
+  { id: 'about', label: 'About' },
+  { id: 'contact', label: 'Contact' },
 ];
 
 export const PRODUCTS = [
