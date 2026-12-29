@@ -17,6 +17,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
   TrendingUp,
   X,
@@ -63,6 +64,10 @@ export default function ArtisanDashboard({
   const [toast, setToast] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [listPage, setListPage] = useState(1);
+  const LIST_PAGE_SIZE = 6;
 
   const notify = (msg) => {
     setToast(msg);
@@ -106,11 +111,13 @@ export default function ArtisanDashboard({
   const [listings, setListings] = useState(() => {
     const stored = readJson(listingsKey, null);
     if (stored) return stored;
-    return PRODUCTS.slice(0, 6).map((p, idx) => ({
+    return PRODUCTS.slice(0, 8).map((p, idx) => ({
       ...p,
-      status: idx < 4 ? 'active' : 'pending',
-      views: 120 + idx * 43,
-      ordersCount: idx % 3 === 0 ? 4 : 2,
+      status: idx < 5 ? 'active' : idx < 7 ? 'pending' : 'draft',
+      views: 420 + idx * 185,
+      saves: 24 + idx * 13,
+      offers: idx % 3 === 0 ? 3 : idx % 2 === 0 ? 1 : 0,
+      featured: idx === 0 || idx === 1,
     }));
   });
 
@@ -298,7 +305,41 @@ export default function ArtisanDashboard({
 
   const deleteListing = (id) => {
     persistListings(listings.filter((item) => item.id !== id));
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
     notify('Listing deleted');
+  };
+
+  const toggleFeatured = (id) => {
+    persistListings(
+      listings.map((item) =>
+        item.id === id ? { ...item, featured: !item.featured } : item
+      )
+    );
+  };
+
+  const toggleSelectRow = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const bulkAction = (action) => {
+    if (!selectedIds.length) return;
+    if (action === 'delete') {
+      persistListings(listings.filter((l) => !selectedIds.includes(l.id)));
+      notify(`Deleted ${selectedIds.length} listing(s)`);
+    } else if (action === 'pause') {
+      persistListings(
+        listings.map((l) => (selectedIds.includes(l.id) ? { ...l, status: 'draft' } : l))
+      );
+      notify(`Paused ${selectedIds.length} listing(s)`);
+    } else if (action === 'activate') {
+      persistListings(
+        listings.map((l) => (selectedIds.includes(l.id) ? { ...l, status: 'active' } : l))
+      );
+      notify(`Activated ${selectedIds.length} listing(s)`);
+    }
+    setSelectedIds([]);
   };
 
   const advanceRequest = (id) => {
@@ -320,14 +361,31 @@ export default function ArtisanDashboard({
 
   const filteredListings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return listings.filter((item) => {
+    const list = listings.filter((item) => {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
       if (q && !`${item.id} ${item.title} ${item.category} ${item.craft}`.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [listings, search, statusFilter]);
+    const sorted = [...list];
+    if (sortBy === 'price-asc') sorted.sort((a, b) => (a.priceInr || 0) - (b.priceInr || 0));
+    if (sortBy === 'price-desc') sorted.sort((a, b) => (b.priceInr || 0) - (a.priceInr || 0));
+    if (sortBy === 'views') sorted.sort((a, b) => (b.views || 0) - (a.views || 0));
+    return sorted;
+  }, [listings, search, statusFilter, sortBy]);
+
+  const activeCount = listings.filter((l) => l.status === 'active').length;
+  const pendingCount = listings.filter((l) => l.status === 'pending').length;
+  const draftCount = listings.filter((l) => l.status === 'draft').length;
+  const listTotalPages = Math.max(1, Math.ceil(filteredListings.length / LIST_PAGE_SIZE));
+  const safeListPage = Math.min(listPage, listTotalPages);
+  const pagedListings = filteredListings.slice(
+    (safeListPage - 1) * LIST_PAGE_SIZE,
+    safeListPage * LIST_PAGE_SIZE
+  );
+  const allVisibleSelected =
+    pagedListings.length > 0 && pagedListings.every((l) => selectedIds.includes(l.id));
 
   const totalRevenueInr = MONTHLY_REVENUE.reduce((s, m) => s + m.inr, 0);
   const maxMonthInr = Math.max(...MONTHLY_REVENUE.map((m) => m.inr), 1);
@@ -487,95 +545,285 @@ export default function ArtisanDashboard({
           )}
 
           {tab === 'listings' && (
-            <div className="acct-panel">
-              <div className="acct-panel-head">
-                <div>
-                  <h2>My Listings ({filteredListings.length})</h2>
-                  <p className="acct-id-note">Manage your craft catalog, pricing, stock, and verification status.</p>
+            <div className="acct-stack">
+              <div className="pro-hero">
+                <div className="pro-hero-left">
+                  <span className="pro-hero-sub">Manage, feature and track everything you craft</span>
+                  <h2>My listings</h2>
+                  <div className="pro-hero-actions">
+                    <button type="button" className="pro-btn-light" onClick={openCreateModal}>
+                      <Plus size={15} /> New listing
+                    </button>
+                    <button
+                      type="button"
+                      className="pro-btn-ghost"
+                      onClick={() => setStatusFilter('pending')}
+                    >
+                      <Pencil size={14} /> Review pending ({pendingCount})
+                    </button>
+                  </div>
                 </div>
-                <button type="button" className="pill-btn solid acct-sm-btn" onClick={openCreateModal}>
-                  <Plus size={14} /> Add Listing
+                <div className="pro-hero-kpis">
+                  <div className="pro-kpi">
+                    <span>Active</span>
+                    <strong>{activeCount}</strong>
+                  </div>
+                  <div className="pro-kpi">
+                    <span>Pending</span>
+                    <strong>{pendingCount}</strong>
+                  </div>
+                  <div className="pro-kpi">
+                    <span>Paused</span>
+                    <strong>{draftCount}</strong>
+                  </div>
+                  <div className="pro-kpi">
+                    <span>Total views</span>
+                    <strong>{totalViews >= 1000 ? `${(totalViews / 1000).toFixed(1)}k` : totalViews}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pro-assistant-strip">
+                <div className="pro-assistant-copy">
+                  <span className="pro-assistant-icon">
+                    <Sparkles size={15} />
+                  </span>
+                  <div>
+                    <strong>Listing assistant · {pendingCount + draftCount} listings can sell faster</strong>
+                    <p>Complete workshop photos and verify GI tags to build buyer trust across global orders.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="pro-btn-light"
+                  onClick={() => setStatusFilter(pendingCount ? 'pending' : 'all')}
+                >
+                  Review suggestions
                 </button>
               </div>
 
-              <div className="seller-filter-bar">
-                <input
-                  type="search"
-                  className="auth-input seller-search-input"
-                  placeholder="Search your listings…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select
-                  className="catpage-sort-select"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">Status: All</option>
-                  <option value="active">Active</option>
-                  <option value="pending">Pending Review</option>
-                  <option value="draft">Draft / Paused</option>
-                </select>
-              </div>
-
-              {filteredListings.length === 0 ? (
-                <div className="acct-empty">
-                  <p>No listings match your filter.</p>
-                  <button type="button" className="pill-btn solid" onClick={openCreateModal}>
-                    Create your first listing
-                  </button>
-                </div>
-              ) : (
-                <div className="seller-listings-grid">
-                  {filteredListings.map((item) => (
-                    <article className="seller-item-card" key={item.id}>
-                      <div
-                        className="seller-item-media"
-                        onClick={() => onSelectProduct && onSelectProduct(item)}
+              <div className="pro-table-card">
+                <div className="pro-toolbar">
+                  <div className="pro-status-tabs">
+                    {[
+                      ['all', 'All', listings.length],
+                      ['active', 'Active', activeCount],
+                      ['pending', 'Pending', pendingCount],
+                      ['draft', 'Paused', draftCount],
+                    ].map(([key, label, count]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`pro-tab ${statusFilter === key ? 'active' : ''}`}
+                        onClick={() => {
+                          setStatusFilter(key);
+                          setListPage(1);
+                        }}
                       >
-                        <img src={item.image} alt={item.title} />
-                        <span className={`seller-status-pill ${item.status || 'active'}`}>
-                          {item.status === 'pending'
-                            ? 'Pending Review'
-                            : item.status === 'draft'
-                            ? 'Paused'
-                            : 'Active'}
-                        </span>
-                      </div>
-                      <div className="seller-item-body">
-                        <div className="seller-item-top">
-                          <strong>{item.title}</strong>
-                          <span>{formatPrice(item, currency)}</span>
-                        </div>
-                        <p className="seller-item-meta">
-                          {item.category} · {item.stock} in stock · {item.views || 0} views
-                        </p>
-                        <div className="seller-item-actions">
-                          <button type="button" onClick={() => openEditModal(item)}>
-                            <Pencil size={13} /> Edit
-                          </button>
-                          <button type="button" onClick={() => toggleListingStatus(item.id)}>
-                            {item.status === 'active' ? 'Pause' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSelectProduct && onSelectProduct(item)}
-                          >
-                            <QrCode size={13} /> Passport
-                          </button>
-                          <button
-                            type="button"
-                            className="danger"
-                            onClick={() => deleteListing(item.id)}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
+                        {label} <span>{count}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="pro-toolbar-right">
+                    <input
+                      type="search"
+                      className="pro-search"
+                      placeholder="Search listings…"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setListPage(1);
+                      }}
+                    />
+                    <select
+                      className="pro-sort"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      aria-label="Sort listings"
+                    >
+                      <option value="newest">Sort: Newest</option>
+                      <option value="views">Sort: Most viewed</option>
+                      <option value="price-desc">Price: High to Low</option>
+                      <option value="price-asc">Price: Low to High</option>
+                    </select>
+                  </div>
                 </div>
-              )}
+
+                {pagedListings.length === 0 ? (
+                  <div className="acct-empty" style={{ padding: '40px 24px' }}>
+                    <p>No listings match your current filter.</p>
+                    <button type="button" className="pill-btn solid" onClick={openCreateModal}>
+                      Create new listing
+                    </button>
+                  </div>
+                ) : (
+                  <div className="pro-table-scroll">
+                    <table className="pro-table">
+                      <thead>
+                        <tr>
+                          <th className="col-check">
+                            <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={() => {
+                                if (allVisibleSelected) {
+                                  setSelectedIds((prev) =>
+                                    prev.filter((id) => !pagedListings.some((l) => l.id === id))
+                                  );
+                                } else {
+                                  setSelectedIds((prev) => [
+                                    ...new Set([...prev, ...pagedListings.map((l) => l.id)]),
+                                  ]);
+                                }
+                              }}
+                              aria-label="Select all listings"
+                            />
+                          </th>
+                          <th>Listing</th>
+                          <th>Price</th>
+                          <th>Views</th>
+                          <th>Saves</th>
+                          <th>Offers</th>
+                          <th>Status</th>
+                          <th>Feature</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedListings.map((item) => {
+                          const checked = selectedIds.includes(item.id);
+                          return (
+                            <tr key={item.id} className={checked ? 'is-selected' : ''}>
+                              <td className="col-check">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSelectRow(item.id)}
+                                  aria-label={`Select ${item.title}`}
+                                />
+                              </td>
+                              <td>
+                                <div
+                                  className="pro-listing-cell"
+                                  onClick={() => onSelectProduct && onSelectProduct(item)}
+                                >
+                                  <img src={item.image} alt={item.title} className="pro-thumb" />
+                                  <div>
+                                    <strong>{item.title}</strong>
+                                    <span>
+                                      #{item.id} · Listed {item.date || '2026-12-29'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="pro-num">{formatPrice(item, currency)}</td>
+                              <td className="pro-metric">
+                                <Eye size={13} /> {(item.views || 0).toLocaleString()}
+                              </td>
+                              <td className="pro-metric">
+                                <Heart size={13} /> {item.saves || 0}
+                              </td>
+                              <td className="pro-metric">
+                                <Tag size={13} /> {item.offers || 0}
+                              </td>
+                              <td>
+                                <span className={`pro-status ${item.status || 'active'}`}>
+                                  <i />
+                                  {item.status === 'pending'
+                                    ? 'Pending'
+                                    : item.status === 'draft'
+                                    ? 'Paused'
+                                    : 'Active'}
+                                </span>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={Boolean(item.featured)}
+                                  className={`pro-switch ${item.featured ? 'on' : ''}`}
+                                  onClick={() => toggleFeatured(item.id)}
+                                  aria-label={`Feature ${item.title}`}
+                                >
+                                  <span />
+                                </button>
+                              </td>
+                              <td>
+                                <div className="pro-row-actions">
+                                  <button
+                                    type="button"
+                                    title="Edit listing"
+                                    onClick={() => openEditModal(item)}
+                                  >
+                                    <Pencil size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Delete listing"
+                                    className="danger"
+                                    onClick={() => deleteListing(item.id)}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="pro-table-foot">
+                  <div className="pro-bulk-bar">
+                    <span className="pro-bulk-count">{selectedIds.length} selected</span>
+                    <button
+                      type="button"
+                      disabled={!selectedIds.length}
+                      onClick={() => bulkAction('activate')}
+                    >
+                      Activate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedIds.length}
+                      onClick={() => bulkAction('pause')}
+                    >
+                      Pause
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={!selectedIds.length}
+                      onClick={() => bulkAction('delete')}
+                    >
+                      Delete
+                    </button>
+                  </div>
+
+                  <div className="pro-pagination">
+                    <span>
+                      Showing {filteredListings.length ? (safeListPage - 1) * LIST_PAGE_SIZE + 1 : 0}–
+                      {Math.min(safeListPage * LIST_PAGE_SIZE, filteredListings.length)} of{' '}
+                      {filteredListings.length}
+                    </span>
+                    <div className="pro-page-btns">
+                      {Array.from({ length: listTotalPages }, (_, i) => i + 1).map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={safeListPage === n ? 'active' : ''}
+                          onClick={() => setListPage(n)}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

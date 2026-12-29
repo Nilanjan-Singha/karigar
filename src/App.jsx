@@ -21,6 +21,8 @@ import ProductDetailPage from './components/ProductDetailPage.jsx';
 import CartPanel from './components/CartPanel.jsx';
 import ArtisanDashboard from './components/ArtisanDashboard.jsx';
 import TraderDashboard from './components/TraderDashboard.jsx';
+import NotificationsPanel from './components/NotificationsPanel.jsx';
+import UnifiedDashboard from './components/UnifiedDashboard.jsx';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
@@ -50,6 +52,41 @@ export default function App() {
     }
   });
   const [cartOpen, setCartOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([
+    {
+      id: 'N-1',
+      type: 'batch',
+      title: 'New GI-tagged drop from Jaipur',
+      text: 'Arjun Kumar Ceramics added Blue Pottery Floral Spouted Ewer & Wall Plates.',
+      time: '12m ago',
+      read: false,
+    },
+    {
+      id: 'N-2',
+      type: 'passport',
+      title: 'QR Origin Passport verified',
+      text: 'Kantha & Canvas Duffle Bag (KR-0013) passed all 4 workshop checks.',
+      time: '2h ago',
+      read: false,
+    },
+    {
+      id: 'N-3',
+      type: 'shipping',
+      title: 'Worldwide dispatch ready',
+      text: 'Insured export packaging is available across all orders in INR & USD.',
+      time: 'Yesterday',
+      read: true,
+    },
+    {
+      id: 'N-4',
+      type: 'scheme',
+      title: 'PM Vishwakarma guide updated',
+      text: 'Artisans can review toolkit grant and 5% loan details inside their dashboard.',
+      time: '2d ago',
+      read: true,
+    },
+  ]);
   const [wishlist, setWishlist] = useState([]);
   const [toast, setToast] = useState('');
   const [user, setUser] = useState(() => {
@@ -126,6 +163,19 @@ export default function App() {
   };
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+  const unreadNotifs = notifications.filter((n) => !n.read).length;
+
+  const markNotifRead = (id) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  };
+
+  const markAllNotifsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  const clearAllNotifs = () => {
+    setNotifications([]);
+  };
   const curatedRow = useMemo(() => PRODUCTS.slice(0, 4), []);
 
   const newArrivalsFiltered = useMemo(() => {
@@ -240,6 +290,17 @@ export default function App() {
     );
   };
 
+  if (user && (user.role === 'artisan' || user.role === 'trader')) {
+    return (
+      <UnifiedDashboard
+        user={user}
+        currency={currency}
+        onChangeCurrency={setCurrency}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   return (
     <div className="app">
             {page !== 'auth' && (
@@ -290,16 +351,27 @@ export default function App() {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="nav-icon-btn"
-              aria-label="Notifications"
-              title="Notifications"
-              onClick={() => showToast('No new notifications')}
-            >
-              <Bell size={18} strokeWidth={1.75} />
-              <span className="nav-notif-dot" aria-hidden="true" />
-            </button>
+            <div className="notif-wrap">
+              <button
+                type="button"
+                className={`nav-icon-btn notif-trigger ${notifOpen ? 'active' : ''}`}
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+                title="Notifications"
+                onClick={() => setNotifOpen((o) => !o)}
+              >
+                <Bell size={18} strokeWidth={1.75} />
+                {unreadNotifs > 0 && <span className="nav-notif-dot" aria-hidden="true" />}
+              </button>
+              <NotificationsPanel
+                open={notifOpen}
+                notifications={notifications}
+                onClose={() => setNotifOpen(false)}
+                onMarkRead={markNotifRead}
+                onMarkAllRead={markAllNotifsRead}
+                onClearAll={clearAllNotifs}
+              />
+            </div>
             <button
               type="button"
               className="nav-icon-btn"
