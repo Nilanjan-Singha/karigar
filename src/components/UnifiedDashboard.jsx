@@ -30,6 +30,7 @@ import {
 import { formatPrice } from '../lib/mockData.js';
 import { createProductApi, deleteProductApi, updateProductApi } from '../lib/productApi.js';
 import { fetchOrdersApi, updateOrderStatusApi } from '../lib/orderApi.js';
+import { createRfqApi, fetchRfqsApi, updateRfqStatusApi } from '../lib/rfqApi.js';
 import { updateProfileApi } from '../lib/authApi.js';
 import { SCHEME_LOGOS, TRADES, checkVishwakarma, evaluateAllSchemes } from '../lib/schemesData.js';
 import { QRCodeSVG } from 'qrcode.react';
@@ -203,16 +204,24 @@ export default function UnifiedDashboard({
   const [replyText, setReplyText] = useState('');
   const [msgSearch, setMsgSearch] = useState('');
 
-  // Trader RFQs & Cluster Alerts
+  // Trader <-> Artisan Bulk RFQs (synced live with Supabase)
   const RFQ_STAGES = ['RFQ Sent', 'Quoted', 'Sampling', 'PO Issued', 'In Transit', 'Received'];
-  const [rfqs, setRfqs] = useState(() =>
-    readJson(rfqsKey, [
-      { id: 'RFQ-801', item: 'Jaipur Blue Pottery Wall Plates (2)', supplier: 'Jaipur Blue Pottery Guild', state: 'Rajasthan', qty: 40, unitInr: 1869, stage: 1, date: '2026-12-28' },
-      { id: 'RFQ-802', item: 'Kantha & Canvas Duffle Bag (Mulberry Deer)', supplier: 'Kutch Stitch Co-op', state: 'Gujarat', qty: 25, unitInr: 2804, stage: 3, date: '2026-12-25' },
-      { id: 'RFQ-803', item: 'Handwoven Golden Tussar Silk Saree', supplier: 'Bhagalpur Silk Collective', state: 'Bihar', qty: 18, unitInr: 4674, stage: 4, date: '2026-12-19' },
-      { id: 'RFQ-804', item: 'Brass Peacock Diya Lamp', supplier: 'Moradabad Metal Guild', state: 'Uttar Pradesh', qty: 60, unitInr: 1189, stage: 5, date: '2026-12-12' },
-    ])
-  );
+  const RFQ_KEYS = ['sent', 'quoted', 'sampling', 'po_issued', 'in_transit', 'received'];
+  const [rfqs, setRfqs] = useState([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const mapStage = { sent: 0, quoted: 1, sampling: 2, po_issued: 3, in_transit: 4, received: 5, closed: 5 };
+    fetchRfqsApi()
+      .then((rows) => {
+        if (!active) return;
+        setRfqs(rows.map((r) => ({ ...r, stage: mapStage[r.status] ?? 0 })));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   const [alerts, setAlerts] = useState(() =>
     readJson(alertsKey, [
       { id: 'AL-1', category: 'Blue Pottery & Ceramics', state: 'Rajasthan', channel: 'WhatsApp', active: true },
@@ -520,6 +529,8 @@ export default function UnifiedDashboard({
 
   const openRfqForProduct = (p) => {
     setRfqDraft({
+      productId: p.id,
+      supplierId: p.sellerId || null,
       item: p.title,
       supplier: p.maker || 'Verified Craft Cluster',
       state: p.state || 'Rajasthan',
@@ -529,34 +540,38 @@ export default function UnifiedDashboard({
     setRfqModalOpen(true);
   };
 
-  const createRfq = (e) => {
+  const createRfq = async (e) => {
     e.preventDefault();
-    const id = 'RFQ-' + Math.floor(810 + Math.random() * 180);
-    const next = [
-      {
-        id,
+    try {
+      const created = await createRfqApi({
+        productId: rfqDraft.productId || null,
+        supplierId: rfqDraft.supplierId || null,
         item: rfqDraft.item,
         supplier: rfqDraft.supplier,
         state: rfqDraft.state,
         qty: Math.max(5, parseInt(rfqDraft.qty, 10) || 20),
         unitInr: Math.max(99, parseInt(rfqDraft.unitInr, 10) || 999),
-        stage: 0,
-        date: new Date().toISOString().slice(0, 10),
-      },
-      ...rfqs,
-    ];
-    setRfqs(next);
-    localStorage.setItem(rfqsKey, JSON.stringify(next));
-    setRfqModalOpen(false);
-    notify(`Created ${id}`);
-    setTab('rfqs');
+      });
+      setRfqs((prev) => [{ ...created, stage: 0 }, ...prev]);
+      setRfqModalOpen(false);
+      notify(`Sent ${created.id} to artisan`);
+      setTab('rfqs');
+    } catch (err) {
+      notify(err.message || 'Could not send RFQ');
+    }
   };
 
-  const advanceRfq = (id) => {
-    const next = rfqs.map((r) => (r.id === id && r.stage < 5 ? { ...r, stage: r.stage + 1 } : r));
-    setRfqs(next);
-    localStorage.setItem(rfqsKey, JSON.stringify(next));
-    notify('RFQ stage updated');
+  const advanceRfq = async (id) => {
+    const target = rfqs.find((r) => r.id === id);
+    if (!target || target.stage >= 5) return;
+    const nextStage = target.stage + 1;
+    try {
+      await updateRfqStatusApi(id, RFQ_KEYS[nextStage]);
+      setRfqs((prev) => prev.map((r) => (r.id === id ? { ...r, stage: nextStage, status: RFQ_KEYS[nextStage] } : r)));
+      notify(`RFQ marked ${RFQ_STAGES[nextStage]}`);
+    } catch (err) {
+      notify(err.message || 'Could not update RFQ');
+    }
   };
 
   const addAlert = (e) => {
@@ -1227,6 +1242,7 @@ export default function UnifiedDashboard({
           )}
 
           {tab === 'orders' && (
+            <>
             <div className="acct-panel">
               <h2>Orders & Wholesale Fulfillment</h2>
               <div className="seller-requests-list">
@@ -1277,6 +1293,56 @@ export default function UnifiedDashboard({
                 )}
               </div>
             </div>
+            {!isTrader && (
+              <div className="acct-panel" style={{ marginTop: 20 }}>
+                <h2>Incoming Wholesale RFQs from Traders ({rfqs.length})</h2>
+                {rfqs.length === 0 ? (
+                  <p style={{ fontSize: 13.5, color: 'var(--muted)', padding: '12px 0' }}>
+                    No wholesale quote requests yet.
+                  </p>
+                ) : (
+                  <div className="seller-requests-list">
+                    {rfqs.map((r) => {
+                      const thumb = r.image || PRODUCTS.find((p) => p.id === r.productId)?.image || '';
+                      return (
+                        <div className="seller-req-card" key={r.id}>
+                          <div className="seller-req-top">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                              {thumb && (
+                                <img src={thumb} alt={r.item} style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                              )}
+                              <div>
+                                <span className="seller-req-id">{r.id} · {r.date}</span>
+                                <h3>{r.item}</h3>
+                                <p className="seller-req-buyer">
+                                  Qty {r.qty} · Target {formatPrice(r.unitInr, currency)}/unit · <strong>{formatPrice(r.qty * r.unitInr, currency)}</strong>
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`seller-stage-pill stage-${r.stage}`}>{RFQ_STAGES[r.stage]}</span>
+                          </div>
+                          <div className="seller-req-foot">
+                            <div className="seller-stage-dots">
+                              {RFQ_STAGES.map((st, idx) => (
+                                <span key={st} className={`seller-stage-dot ${idx <= r.stage ? 'done' : ''}`} />
+                              ))}
+                            </div>
+                            {r.stage < 5 ? (
+                              <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => advanceRfq(r.id)}>
+                                Mark {RFQ_STAGES[r.stage + 1]}
+                              </button>
+                            ) : (
+                              <span className="seller-done-label"><ShieldCheck size={14} /> Completed</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+            </>
           )}
 
           {tab === 'messages' && (
