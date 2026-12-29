@@ -24,6 +24,7 @@ import TraderDashboard from './components/TraderDashboard.jsx';
 import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
 import PassportVerifyPage from './components/PassportVerifyPage.jsx';
+import CheckoutPage from './components/CheckoutPage.jsx';
 import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
 import { fetchCatalog, fetchSchemes } from './lib/catalogApi.js';
 import {
@@ -46,6 +47,7 @@ function routeFromPath(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/login') return { page: 'auth', authMode: 'login' };
   if (clean === '/signup') return { page: 'auth', authMode: 'signup' };
+  if (clean === '/checkout') return { page: 'checkout', authMode: 'login' };
   if (clean === '/me' || clean === '/create') return { page: 'account', authMode: 'login' };
   const verifyMatch = clean.match(/^\/verify\/([^/]+)$/);
   if (verifyMatch) {
@@ -70,6 +72,7 @@ function routeFromPath(pathname) {
 
 function pathForPage(page, authMode = 'login', categorySlug = '') {
   if (page === 'auth') return authMode === 'signup' ? '/signup' : '/login';
+  if (page === 'checkout') return '/checkout';
   if (page === 'account') return '/me';
   if (page === 'categories') return categorySlug ? `/categories/${categorySlug}` : '/categories';
   return '/';
@@ -244,10 +247,10 @@ export default function App() {
     showToast('Cart cleared');
   };
 
-  const handleCheckout = (subtotalInr, totalQty) => {
-    persistCart([]);
+  const handleCheckout = () => {
     setCartOpen(false);
-    showToast(`Order placed for ${totalQty} item(s) · ${formatPrice(subtotalInr, currency)}`);
+    navigateTo('checkout');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
@@ -627,6 +630,27 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onGoCategories={() => openCategoryPage('All', '')}
+        />
+      ) : page === 'checkout' ? (
+        <CheckoutPage
+          cart={cart}
+          user={user}
+          currency={currency}
+          onClearCart={() => persistCart([])}
+          onGoHome={() => {
+            navigateTo('home');
+            setSelectedProduct(null);
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onGoLogin={() => {
+            navigateTo('auth', 'login');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onGoOrders={() => {
+            navigateTo('account');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       ) : page === 'verify' ? (
         <PassportVerifyPage

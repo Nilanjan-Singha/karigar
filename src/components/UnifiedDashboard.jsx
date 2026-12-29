@@ -29,7 +29,8 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../lib/mockData.js';
 import { createProductApi, deleteProductApi, updateProductApi } from '../lib/productApi.js';
-import { TRADES, checkVishwakarma, evaluateAllSchemes } from '../lib/schemesData.js';
+import { fetchOrdersApi, updateOrderStatusApi } from '../lib/orderApi.js';
+import { SCHEME_LOGOS, TRADES, checkVishwakarma, evaluateAllSchemes } from '../lib/schemesData.js';
 import { QRCodeSVG } from 'qrcode.react';
 
 const MONTHLY = [
@@ -98,14 +99,32 @@ export default function UnifiedDashboard({
     }));
   });
 
-  const [orders, setOrders] = useState(() =>
-    readJson(ordersKey, [
-      { id: 'ORD-401', item: 'Kantha & Canvas Duffle Bag (Mulberry Deer)', party: 'Maison Claire Home', country: 'France', qty: 8, totalInr: 26392, stage: 2, date: '2026-12-27' },
-      { id: 'ORD-402', item: 'Jaipur Blue Pottery Wall Plates (2)', party: 'Soho Table Goods', country: 'United States', qty: 6, totalInr: 13194, stage: 1, date: '2026-12-28' },
-      { id: 'ORD-403', item: 'Saffron & Cobalt Floral Wall Platter', party: 'Ananya Mehta', country: 'India', qty: 2, totalInr: 5798, stage: 4, date: '2026-12-26' },
-      { id: 'ORD-404', item: 'Handwoven Golden Tussar Silk Saree', party: 'Kyoto Select', country: 'Japan', qty: 4, totalInr: 21996, stage: 5, date: '2026-12-20' },
-    ])
-  );
+  const [orders, setOrders] = useState([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const STATUS_TO_STAGE = { new: 0, confirmed: 1, crafting: 2, packed: 3, shipped: 4, delivered: 5 };
+    fetchOrdersApi()
+      .then((rows) => {
+        if (!active) return;
+        setOrders(
+          rows.map((o) => ({
+            id: o.id,
+            item: o.items?.[0]?.title || 'Craft Order',
+            party: o.shippingAddress?.fullName || 'Karigar Buyer',
+            country: o.shippingAddress?.country || 'India',
+            qty: o.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1,
+            totalInr: Number(o.totalInr || 0),
+            stage: STATUS_TO_STAGE[o.status] ?? 1,
+            date: o.createdAt ? o.createdAt.slice(0, 10) : '',
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const [threads, setThreads] = useState(() =>
     readJson(
@@ -388,11 +407,18 @@ export default function UnifiedDashboard({
     setSelectedIds([]);
   };
 
-  const advanceOrder = (id) => {
-    const next = orders.map((o) => (o.id === id && o.stage < 5 ? { ...o, stage: o.stage + 1 } : o));
-    setOrders(next);
-    localStorage.setItem(ordersKey, JSON.stringify(next));
-    notify('Order stage updated');
+  const advanceOrder = async (id) => {
+    const STAGE_KEYS = ['new', 'confirmed', 'crafting', 'packed', 'shipped', 'delivered'];
+    const target = orders.find((o) => o.id === id);
+    if (!target || target.stage >= 5) return;
+    const nextStage = target.stage + 1;
+    try {
+      await updateOrderStatusApi(id, STAGE_KEYS[nextStage]);
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, stage: nextStage } : o)));
+      notify(`Order marked ${ORDER_STAGES[nextStage]}`);
+    } catch (err) {
+      notify(err.message || 'Could not update order status');
+    }
   };
 
   const sendReply = (e) => {
@@ -739,6 +765,8 @@ export default function UnifiedDashboard({
                             </div>
                           </div>
                         ))
+                      : orders.length === 0
+                      ? <p style={{ fontSize: 13, color: 'var(--muted)', padding: '12px 0' }}>No orders placed yet.</p>
                       : orders.slice(0, 4).map((o) => (
                           <div className="ud-ov-order-row" key={o.id}>
                             <div>
@@ -1097,7 +1125,10 @@ export default function UnifiedDashboard({
             <div className="acct-panel">
               <h2>Orders & Wholesale Fulfillment</h2>
               <div className="seller-requests-list">
-                {orders.map((o) => (
+                {orders.length === 0 ? (
+                  <p style={{ fontSize: 13.5, color: 'var(--muted)', padding: '16px 0' }}>No orders placed yet.</p>
+                ) : (
+                  orders.map((o) => (
                   <div className="seller-req-card" key={o.id}>
                     <div className="seller-req-top">
                       <div>
@@ -1124,7 +1155,8 @@ export default function UnifiedDashboard({
                       )}
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           )}
@@ -1444,6 +1476,22 @@ export default function UnifiedDashboard({
                         </span>
                         <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{s.level}</span>
                       </div>
+                      {SCHEME_LOGOS[s.id] && (
+                        <div style={{ margin: '10px 0 4px', display: 'flex', alignItems: 'center', minHeight: 54 }}>
+                          <img
+                            src={SCHEME_LOGOS[s.id]}
+                            alt={s.name}
+                            style={{
+                              maxHeight: s.id === 'india-handmade' ? 62 : 56,
+                              width: s.id === 'india-handmade' ? '100%' : 'auto',
+                              maxWidth: s.id === 'india-handmade' ? '100%' : 190,
+                              objectFit: s.id === 'india-handmade' ? 'cover' : 'contain',
+                              borderRadius: s.id === 'india-handmade' ? 10 : 0,
+                              mixBlendMode: s.id === 'india-handmade' ? 'normal' : 'multiply',
+                            }}
+                          />
+                        </div>
+                      )}
                       <h3>{s.name}</h3>
                       <span className="ud-scheme-hi" lang="hi">{s.hi}</span>
                       <p>{s.summary}</p>

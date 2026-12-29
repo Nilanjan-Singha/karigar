@@ -19,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CATEGORIES, PRODUCTS, formatPrice } from '../lib/mockData.js';
+import { fetchOrdersApi } from '../lib/orderApi.js';
 
 const ROLE_META = {
   buyer: { label: 'Buyer', icon: ShoppingBag, sub: 'Personal marketplace account' },
@@ -211,6 +212,25 @@ export default function AccountPage({
     setAlertCats((prev) => (prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]));
   };
 
+  const [realOrders, setRealOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    setOrdersLoading(true);
+    fetchOrdersApi()
+      .then((rows) => {
+        if (active) setRealOrders(rows);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setOrdersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
   const tabs = [
     ...(role === 'artisan'
       ? [
@@ -222,7 +242,7 @@ export default function AccountPage({
       : [{ id: 'overview', label: 'Overview' }]),
     { id: 'profile', label: 'Edit Details' },
     { id: 'addresses', label: `Addresses (${addresses.length})` },
-    { id: 'orders', label: role === 'trader' ? 'Enquiries' : 'Orders' },
+    { id: 'orders', label: role === 'trader' ? 'Enquiries' : `Orders (${realOrders.length})` },
     { id: 'wishlist', label: `Wishlist (${wishedProducts.length})` },
     { id: 'settings', label: 'Settings' },
   ];
@@ -718,14 +738,60 @@ export default function AccountPage({
           {tab === 'orders' && (
             <div className="acct-panel">
               <h2>{role === 'trader' ? 'Recent Enquiries' : 'Your Orders'}</h2>
-              <p className="acct-id-note">
-                {cart.length > 0
-                  ? `You have ${cart.reduce((s, i) => s + i.qty, 0)} item(s) waiting in your cart.`
-                  : 'No completed orders yet. Browse the marketplace to get started.'}
-              </p>
-              <button type="button" className="pill-btn solid" onClick={onGoCategories}>
-                Explore Categories
-              </button>
+              {ordersLoading ? (
+                <p className="acct-id-note">Loading orders…</p>
+              ) : realOrders.length === 0 ? (
+                <>
+                  <p className="acct-id-note">
+                    {cart.length > 0
+                      ? `No orders placed yet. You have ${cart.reduce((s, i) => s + i.qty, 0)} item(s) waiting in your cart.`
+                      : 'No orders placed yet.'}
+                  </p>
+                  <button type="button" className="pill-btn solid" onClick={onGoCategories}>
+                    Explore Categories
+                  </button>
+                </>
+              ) : (
+                <div style={{ display: 'grid', gap: 12, marginTop: 8 }}>
+                  {realOrders.map((o) => (
+                    <div
+                      key={o.id}
+                      style={{
+                        border: '1px solid rgba(23,23,22,0.12)',
+                        borderRadius: 12,
+                        padding: '14px 16px',
+                        display: 'grid',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <div>
+                          <strong style={{ fontSize: 14 }}>{o.id}</strong>
+                          <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>
+                            {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : ''}
+                            {o.trackingCode ? ` · Payment ${o.trackingCode}` : ''}
+                          </span>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong style={{ display: 'block', fontSize: 14 }}>{formatPrice(o.totalInr, currency)}</strong>
+                          <span className="seller-status-pill" style={{ position: 'static', textTransform: 'capitalize' }}>
+                            {o.status}
+                          </span>
+                        </div>
+                      </div>
+                      {o.items?.length > 0 && (
+                        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'grid', gap: 2 }}>
+                          {o.items.map((it) => (
+                            <div key={it.id || it.title}>
+                              {it.title} × {it.quantity} — {formatPrice(it.unitPriceInr * it.quantity, currency)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

@@ -1,3 +1,11 @@
+export const SCHEME_LOGOS = {
+  'pm-vishwakarma': '/images/schemes/pm-vishwakarma.png',
+  'pehchan-id': '/images/schemes/indian-handicrafts.png',
+  nhdp: '/images/schemes/indian-handicrafts.png',
+  sfurti: '/images/schemes/indian-handicrafts.png',
+  'india-handmade': '/images/schemes/india-handmade.jpg',
+};
+
 export const TRADES = [
   { id: 'carpenter', en: 'Carpenter (Suthar)', hi: 'बढ़ई (सुथार)' },
   { id: 'boat', en: 'Boat Maker', hi: 'नाव बनाने वाले' },

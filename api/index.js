@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.routes.js';
 import productRoutes from './routes/product.routes.js';
 import passportRoutes from './routes/passport.routes.js';
+import orderRoutes from './routes/order.routes.js';
 
 const PORT = Number(process.env.PORT || 5000);
 const app = express();
@@ -17,6 +18,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/passports', passportRoutes);
+app.use('/api/orders', orderRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
