@@ -262,36 +262,68 @@ export default function AuthPage({ user, initialMode = 'login', onModeChange, on
         </form>
 
         {mode === 'login' && (
-          <div
-            style={{
-              marginTop: 18,
-              padding: '12px 14px',
-              borderRadius: 12,
-              border: '1px solid rgba(23, 23, 22, 0.12)',
-              fontSize: 12.5,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ lineHeight: 1.5 }}>
-              <strong style={{ display: 'block', fontSize: 12, color: 'var(--fg)' }}>Demo Artisan Studio</strong>
-              <span style={{ display: 'block', color: 'var(--muted)' }}>karigar.studio@gmail.com</span>
-              <span style={{ display: 'block', color: 'var(--muted)' }}>Password: <strong>Karigar@123</strong></span>
-            </div>
-            <button
-              type="button"
-              className="pill-btn outline acct-sm-btn"
-              onClick={() => {
-                setEmail('karigar.studio@gmail.com');
-                setPassword('Karigar@123');
-                setError('');
+          <div style={{ display: 'grid', gap: 10, marginTop: 18 }}>
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid rgba(23, 23, 22, 0.12)',
+                fontSize: 12.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                flexWrap: 'wrap',
               }}
             >
-              Fill
-            </button>
+              <div style={{ lineHeight: 1.5 }}>
+                <strong style={{ display: 'block', fontSize: 12, color: 'var(--fg)' }}>Demo Artisan Studio</strong>
+                <span style={{ display: 'block', color: 'var(--muted)' }}>karigar.studio@gmail.com</span>
+                <span style={{ display: 'block', color: 'var(--muted)' }}>Password: <strong>Karigar@123</strong></span>
+              </div>
+              <button
+                type="button"
+                className="pill-btn outline acct-sm-btn"
+                onClick={() => {
+                  setEmail('karigar.studio@gmail.com');
+                  setPassword('Karigar@123');
+                  setError('');
+                }}
+              >
+                Fill
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid rgba(23, 23, 22, 0.12)',
+                fontSize: 12.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ lineHeight: 1.5 }}>
+                <strong style={{ display: 'block', fontSize: 12, color: 'var(--fg)' }}>Demo Trader Account</strong>
+                <span style={{ display: 'block', color: 'var(--muted)' }}>karigar.trader@gmail.com</span>
+                <span style={{ display: 'block', color: 'var(--muted)' }}>Password: <strong>Karigar@123</strong></span>
+              </div>
+              <button
+                type="button"
+                className="pill-btn outline acct-sm-btn"
+                onClick={() => {
+                  setEmail('karigar.trader@gmail.com');
+                  setPassword('Karigar@123');
+                  setError('');
+                }}
+              >
+                Fill
+              </button>
+            </div>
           </div>
         )}
 

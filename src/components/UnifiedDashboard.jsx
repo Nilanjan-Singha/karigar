@@ -264,6 +264,7 @@ export default function UnifiedDashboard({
   const [editingId, setEditingId] = useState(null);
   const [savingListing, setSavingListing] = useState(false);
   const [passportModal, setPassportModal] = useState(null);
+  const [artisanModal, setArtisanModal] = useState(null);
 
   React.useEffect(() => {
     const onPop = () => setModalOpen(window.location.pathname === '/create');
@@ -525,6 +526,52 @@ export default function UnifiedDashboard({
     setPrefs(next);
     localStorage.setItem(prefsKey, JSON.stringify(next));
     notify('Settings saved');
+  };
+
+  const openArtisanProfile = (p) => {
+    const makerName = p.maker || (p.place ? `${p.place} Studio` : 'Verified Karigar Studio');
+    const items = PRODUCTS.filter(
+      (x) => (p.sellerId && x.sellerId === p.sellerId) || x.maker === makerName
+    );
+    setArtisanModal({
+      name: makerName,
+      karigarId: p.artisanId || 'KAR-VERIFIED',
+      state: p.state || 'India',
+      craft: p.craft || p.category || '',
+      image: p.image || '',
+      items: items.length > 0 ? items : [p],
+    });
+  };
+
+  const startChatWithArtisan = (artisan) => {
+    const existing = threads.find(
+      (t) => t.name.toLowerCase() === String(artisan.name || '').toLowerCase()
+    );
+    if (existing) {
+      setActiveThreadId(existing.id);
+    } else {
+      const newId = 'M-' + Date.now();
+      const newThread = {
+        id: newId,
+        name: artisan.name,
+        meta: `${artisan.state || 'India'} · ${artisan.karigarId || 'Verified Maker'}`,
+        unread: false,
+        messages: [
+          {
+            from: 'me',
+            text: `Hi ${artisan.name}, I'd like to discuss wholesale pricing and lead times for your collection.`,
+            time: 'Just now',
+          },
+        ],
+      };
+      const next = [newThread, ...threads];
+      setThreads(next);
+      localStorage.setItem(msgsKey, JSON.stringify(next));
+      setActiveThreadId(newId);
+    }
+    setArtisanModal(null);
+    setTab('messages');
+    notify(`Opened chat with ${artisan.name}`);
   };
 
   const openRfqForProduct = (p) => {
@@ -984,9 +1031,29 @@ export default function UnifiedDashboard({
                         <td className="pro-num">{formatPrice(Math.round(p.priceInr * 0.85), currency)}</td>
                         <td className="pro-metric">20 pcs</td>
                         <td>
-                          <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => openRfqForProduct(p)}>
-                            Request Quote
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <button type="button" className="pill-btn outline acct-sm-btn" onClick={() => openArtisanProfile(p)}>
+                              View Artisan
+                            </button>
+                            <button
+                              type="button"
+                              className="nav-icon-btn"
+                              title="Message Artisan"
+                              aria-label={`Message ${p.maker || 'artisan'}`}
+                              onClick={() =>
+                                startChatWithArtisan({
+                                  name: p.maker || (p.place ? `${p.place} Studio` : 'Verified Karigar Studio'),
+                                  karigarId: p.artisanId || 'KAR-VERIFIED',
+                                  state: p.state || 'India',
+                                })
+                              }
+                            >
+                              <MessageSquare size={15} />
+                            </button>
+                            <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => openRfqForProduct(p)}>
+                              Request Quote
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1951,6 +2018,98 @@ export default function UnifiedDashboard({
                 <button type="submit" className="pill-btn solid">Send RFQ</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {artisanModal && (
+        <div className="modal-center-backdrop" role="dialog" aria-modal="true" onClick={() => setArtisanModal(null)}>
+          <div className="seller-modal modal-slide-up" style={{ maxWidth: 640, borderRadius: 20 }} onClick={(e) => e.stopPropagation()}>
+            <div className="seller-modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: '50%',
+                    overflow: 'hidden',
+                    background: 'var(--fg)',
+                    color: 'var(--on-dark)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: 18,
+                    fontWeight: 600,
+                    flexShrink: 0,
+                  }}
+                >
+                  {artisanModal.image ? (
+                    <img src={artisanModal.image} alt={artisanModal.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    artisanModal.name.charAt(0).toUpperCase()
+                  )}
+                </div>
+                <div>
+                  <h2 style={{ margin: 0 }}>{artisanModal.name}</h2>
+                  <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                    {artisanModal.state} · Karigar ID: <strong>{artisanModal.karigarId}</strong>
+                  </span>
+                </div>
+              </div>
+              <button type="button" className="cart-close-btn" onClick={() => setArtisanModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="seller-modal-body" style={{ gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                  {artisanModal.items.length} wholesale lot{artisanModal.items.length === 1 ? '' : 's'} available
+                </span>
+                <button
+                  type="button"
+                  className="pill-btn solid acct-sm-btn"
+                  onClick={() => startChatWithArtisan(artisanModal)}
+                >
+                  <MessageSquare size={14} /> Message Artisan
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gap: 10, maxHeight: 360, overflowY: 'auto' }}>
+                {artisanModal.items.slice(0, 12).map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      border: '1px solid rgba(23,23,22,0.1)',
+                      borderRadius: 12,
+                      padding: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                      <img src={item.image} alt={item.title} style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ display: 'block', fontSize: 13.5 }}>{item.title}</strong>
+                        <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          Wholesale {formatPrice(Math.round((item.priceInr || 0) * 0.85), currency)}/unit · MOQ 20
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="pill-btn outline acct-sm-btn"
+                      onClick={() => {
+                        setArtisanModal(null);
+                        openRfqForProduct(item);
+                      }}
+                    >
+                      Request Quote
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}
