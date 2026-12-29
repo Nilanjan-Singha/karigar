@@ -340,6 +340,48 @@ export default function App() {
     return giFirst.slice(0, 4);
   }, [dbProducts]);
 
+  const topArtisans = useMemo(() => {
+    const featured = [];
+    const seen = new Set();
+
+    // Prioritize real artisan accounts from live DB products
+    for (const p of dbProducts) {
+      const key = p.sellerId || p.maker;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      featured.push({
+        id: key,
+        name: p.maker || 'Verified Studio',
+        sub: `${p.craft || p.category} · ${p.state || 'India'}`,
+        image: p.image,
+        query: p.state || p.craft || '',
+        karigarId: p.artisanId || 'KAR-VERIFIED',
+      });
+      if (featured.length >= 6) break;
+    }
+
+    // Fill remaining slots with celebrated regional craft studios from live products
+    if (featured.length < 6) {
+      const stateSeen = new Set(featured.map((f) => f.sub));
+      for (const p of dbProducts) {
+        const label = `${p.craft || p.category} · ${p.state || 'India'}`;
+        if (stateSeen.has(label) || !p.image) continue;
+        stateSeen.add(label);
+        featured.push({
+          id: `${p.id}-cluster`,
+          name: p.place ? `${p.place} Collective` : `${p.state} Guild`,
+          sub: label,
+          image: p.image,
+          query: p.state || p.craft || '',
+          karigarId: p.artisanId || 'KAR-VERIFIED',
+        });
+        if (featured.length >= 6) break;
+      }
+    }
+
+    return featured.slice(0, 6);
+  }, [dbProducts]);
+
   const handleAuthSuccess = (nextUser) => {
     setUser(nextUser);
     localStorage.setItem('karigar_session', JSON.stringify(nextUser));
@@ -862,7 +904,7 @@ export default function App() {
           </div>
         </section>
 
-                <section className="section" id="new-arrivals">
+        <section className="section" id="new-arrivals">
           <div className="wrap">
             <div className="section-head">
               <div>
@@ -970,6 +1012,41 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        {topArtisans.length > 0 && (
+          <section className="section" id="top-artisans">
+            <div className="wrap">
+              <div className="section-head">
+                <div>
+                  <div className="section-eyebrow">Verified Makers</div>
+                  <h2 className="section-title">Top Artisans</h2>
+                </div>
+                <button type="button" className="text-link" onClick={() => openCategoryPage('All', '')}>
+                  Explore all makers
+                </button>
+              </div>
+
+              <div className="cat-circle-row">
+                {topArtisans.map((artisan) => (
+                  <button
+                    key={artisan.id}
+                    type="button"
+                    className="cat-circle-item"
+                    onClick={() => openCategoryPage('All', artisan.query)}
+                  >
+                    <div className="cat-disc" style={{ padding: 0 }}>
+                      <img src={artisan.image} alt={artisan.name} className="cat-disc-img" />
+                    </div>
+                    <span className="cat-circle-label">{artisan.name}</span>
+                    <span style={{ fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.25 }}>
+                      {artisan.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
                 <section className="section" id="best-sellers">
           <div className="wrap">
