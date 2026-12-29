@@ -23,6 +23,7 @@ import ArtisanDashboard from './components/ArtisanDashboard.jsx';
 import TraderDashboard from './components/TraderDashboard.jsx';
 import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
+import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
@@ -32,11 +33,28 @@ import {
   formatPrice,
 } from './lib/mockData.js';
 
+function routeFromPath(pathname) {
+  if (pathname === '/login') return { page: 'auth', authMode: 'login' };
+  if (pathname === '/signup') return { page: 'auth', authMode: 'signup' };
+  if (pathname === '/me') return { page: 'account', authMode: 'login' };
+  if (pathname === '/categories') return { page: 'categories', authMode: 'login' };
+  return { page: 'home', authMode: 'login' };
+}
+
+function pathForPage(page, authMode = 'login') {
+  if (page === 'auth') return authMode === 'signup' ? '/signup' : '/login';
+  if (page === 'account') return '/me';
+  if (page === 'categories') return '/categories';
+  return '/';
+}
+
 export default function App() {
-  const [page, setPage] = useState('home');
+  const initialRoute = routeFromPath(window.location.pathname);
+  const [page, setPage] = useState(initialRoute.page);
+  const [authMode, setAuthMode] = useState(initialRoute.authMode);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [catSeed, setCatSeed] = useState({ category: 'All', search: '', key: 0 });
-  const [activeNav, setActiveNav] = useState('explore');
+  const [activeNav, setActiveNav] = useState(initialRoute.page === 'categories' ? 'categories' : 'explore');
   const [slideIdx, setSlideIdx] = useState(0);
   const [currency, setCurrency] = useState('INR');
   const [activeCategory, setActiveCategory] = useState('All');
@@ -102,6 +120,42 @@ export default function App() {
     window.clearTimeout(window.__karigarToast);
     window.__karigarToast = window.setTimeout(() => setToast(''), 2500);
   };
+
+  const navigateTo = (nextPage, nextAuthMode = authMode) => {
+    setPage(nextPage);
+    if (nextPage === 'auth') setAuthMode(nextAuthMode);
+    const nextPath = pathForPage(nextPage, nextAuthMode);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = routeFromPath(window.location.pathname);
+      setPage(next.page);
+      setAuthMode(next.authMode);
+      setActiveNav(next.page === 'categories' ? 'categories' : 'explore');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    meApi()
+      .then((verifiedUser) => {
+        setUser(verifiedUser);
+      })
+      .catch((err) => {
+        if (err?.status === 401) {
+          clearStoredAuth();
+          setUser(null);
+          if (window.location.pathname === '/me') {
+            navigateTo('auth', 'login');
+          }
+        }
+      });
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -218,21 +272,21 @@ export default function App() {
   const handleAuthSuccess = (nextUser) => {
     setUser(nextUser);
     localStorage.setItem('karigar_session', JSON.stringify(nextUser));
-    setPage('account');
+    navigateTo('account');
     showToast(`Signed in as ${nextUser.name} (${nextUser.role})`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logoutApi();
     setUser(null);
-    localStorage.removeItem('karigar_session');
-    setPage('home');
+    navigateTo('home');
     setActiveNav('explore');
     showToast('Logged out');
   };
 
   const openAuthPage = () => {
-    setPage(user ? 'account' : 'auth');
+    navigateTo(user ? 'account' : 'auth', 'login');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -242,7 +296,7 @@ export default function App() {
 
   const openCategoryPage = (category = 'All', search = '') => {
     setCatSeed((prev) => ({ category, search, key: prev.key + 1 }));
-    setPage('categories');
+    navigateTo('categories');
     setActiveNav('categories');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -396,13 +450,21 @@ export default function App() {
       </header>
       )}
 
-      {page === 'auth' ? (
+      {page === 'auth' || (page === 'account' && !user) ? (
         <AuthPage
           user={user}
+          initialMode={page === 'account' && !user ? 'login' : authMode}
+          onModeChange={(nextMode) => {
+            setAuthMode(nextMode);
+            const nextPath = pathForPage('auth', nextMode);
+            if (window.location.pathname !== nextPath) {
+              window.history.pushState({}, '', nextPath);
+            }
+          }}
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
           onGoHome={() => {
-            setPage('home');
+            navigateTo('home');
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}

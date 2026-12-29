@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronRight, Eye, EyeOff, Hammer, ShoppingBag, Store } from 'lucide-react';
+import { loginApi, signupApi } from '../lib/authApi.js';
 
 const ROLES = [
   {
@@ -22,30 +23,27 @@ const ROLES = [
   },
 ];
 
-const USERS_KEY = 'karigar_users';
-
-function loadUsers() {
-  try {
-    return JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveUsers(users) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
-
-export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
-  const [mode, setMode] = useState('login');
+export default function AuthPage({ user, initialMode = 'login', onModeChange, onAuthSuccess, onLogout, onGoHome }) {
+  const [mode, setMode] = useState(initialMode);
   const [role, setRole] = useState('buyer');
+
+  React.useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+    if (onModeChange) onModeChange(nextMode);
+  };
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     const cleanEmail = email.trim().toLowerCase();
@@ -59,37 +57,23 @@ export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
       setError('Password must be at least 6 characters.');
       return;
     }
-
-    const users = loadUsers();
-
-    if (mode === 'signup') {
-      if (!name.trim()) {
-        setError('Please enter your name or studio name.');
-        return;
-      }
-      if (users.some((u) => u.email === cleanEmail)) {
-        setError('An account with this email already exists. Log in instead.');
-        return;
-      }
-      const newUser = {
-        id: 'U-' + Date.now().toString(36).toUpperCase(),
-        name: name.trim(),
-        email: cleanEmail,
-        role,
-        password: cleanPw,
-        createdAt: new Date().toISOString(),
-      };
-      saveUsers([...users, newUser]);
-      onAuthSuccess({ id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role });
+    if (mode === 'signup' && !name.trim()) {
+      setError('Please enter your name or studio name.');
       return;
     }
 
-    const match = users.find((u) => u.email === cleanEmail && u.password === cleanPw);
-    if (!match) {
-      setError('Wrong email or password. Create an account first if you are new.');
-      return;
+    setSubmitting(true);
+    try {
+      const data =
+        mode === 'signup'
+          ? await signupApi({ name: name.trim(), email: cleanEmail, password: cleanPw, role })
+          : await loginApi({ email: cleanEmail, password: cleanPw });
+      onAuthSuccess(data.user);
+    } catch (err) {
+      setError(err.message || 'Could not reach the authentication server.');
+    } finally {
+      setSubmitting(false);
     }
-    onAuthSuccess({ id: match.id, name: match.name, email: match.email, role: match.role });
   };
 
   if (user) {
@@ -152,10 +136,7 @@ export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
             role="tab"
             aria-selected={mode === 'login'}
             className={`auth-tab ${mode === 'login' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
+            onClick={() => switchMode('login')}
           >
             Log in
           </button>
@@ -164,10 +145,7 @@ export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
             role="tab"
             aria-selected={mode === 'signup'}
             className={`auth-tab ${mode === 'signup' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('signup');
-              setError('');
-            }}
+            onClick={() => switchMode('signup')}
           >
             Sign up
           </button>
@@ -268,8 +246,14 @@ export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
             </div>
           </label>
 
-          <button type="submit" className="pill-btn solid auth-submit">
-            {mode === 'login' ? 'Log in' : `Create ${ROLES.find((r) => r.id === role)?.label} account`}
+          <button type="submit" className="pill-btn solid auth-submit" disabled={submitting}>
+            {submitting
+              ? mode === 'login'
+                ? 'Signing in…'
+                : 'Creating account…'
+              : mode === 'login'
+              ? 'Log in'
+              : `Create ${ROLES.find((r) => r.id === role)?.label} account`}
           </button>
         </form>
 
@@ -277,10 +261,7 @@ export default function AuthPage({ user, onAuthSuccess, onLogout, onGoHome }) {
           {mode === 'login' ? 'New to Karigar? ' : 'Already have an account? '}
           <button
             type="button"
-            onClick={() => {
-              setMode(mode === 'login' ? 'signup' : 'login');
-              setError('');
-            }}
+            onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
           >
             {mode === 'login' ? 'Create an account' : 'Log in'}
           </button>
