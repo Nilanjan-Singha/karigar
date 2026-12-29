@@ -169,7 +169,7 @@
  * @property {string} [applyUrl]
  */
 
-export const USER_ROLES = ['buyer', 'artisan', 'trader'];
+export const USER_ROLES = ['buyer', 'artisan', 'trader', 'admin'];
 export const LISTING_STATUSES = ['active', 'pending', 'draft', 'sold'];
 export const ORDER_STATUSES = ['new', 'confirmed', 'crafting', 'packed', 'shipped', 'delivered', 'cancelled'];
 export const RFQ_STATUSES = ['sent', 'quoted', 'sampling', 'po_issued', 'in_transit', 'received', 'closed'];

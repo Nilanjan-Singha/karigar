@@ -1,5 +1,6 @@
 import { createAuthedClient, supabase } from '../config/supabase.js';
 import { isValidEmail, normalizeRole } from '../utils/crypto.js';
+import { generateKarigarId } from './passport.service.js';
 
 function createHttpError(status, message) {
   const err = new Error(message);
@@ -15,11 +16,13 @@ function ensureSupabase() {
 }
 
 function mapAuthUser(authUser, profile = null) {
+  const role = normalizeRole(profile?.role || authUser.user_metadata?.role || 'buyer');
   return {
     id: authUser.id,
     email: profile?.email || authUser.email,
     name: profile?.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Karigar User',
-    role: normalizeRole(profile?.role || authUser.user_metadata?.role || 'buyer'),
+    role,
+    karigarId: profile?.karigar_id || authUser.user_metadata?.karigarId || (role === 'artisan' ? null : null),
     createdAt: profile?.created_at || authUser.created_at,
   };
 }
@@ -28,16 +31,20 @@ async function syncProfile(authUser, accessToken, extra = {}) {
   const client = createAuthedClient(accessToken) || supabase;
   if (!client || !authUser) return null;
   try {
+    const role = normalizeRole(extra.role || authUser.user_metadata?.role || 'buyer');
     const payload = {
       id: authUser.id,
       email: authUser.email,
       name: extra.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Karigar User',
-      role: normalizeRole(extra.role || authUser.user_metadata?.role || 'buyer'),
+      role,
     };
+    if (role === 'artisan') {
+      payload.karigar_id = extra.karigarId || authUser.user_metadata?.karigarId || generateKarigarId();
+    }
     const { data, error } = await client
       .from('profiles')
       .upsert(payload, { onConflict: 'id' })
-      .select('id, email, name, role, created_at')
+      .select('id, email, name, role, karigar_id, created_at')
       .single();
     if (error) return null;
     return data;
@@ -52,7 +59,7 @@ async function fetchProfile(userId, accessToken) {
   try {
     const { data, error } = await client
       .from('profiles')
-      .select('id, email, name, role, created_at')
+      .select('id, email, name, role, karigar_id, created_at')
       .eq('id', userId)
       .maybeSingle();
     if (error) return null;

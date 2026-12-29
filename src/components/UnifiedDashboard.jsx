@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   Pencil,
   Plus,
+  QrCode,
   Send,
   Settings,
   ShieldCheck,
@@ -27,7 +28,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { formatPrice } from '../lib/mockData.js';
+import { createProductApi, deleteProductApi, updateProductApi } from '../lib/productApi.js';
 import { TRADES, checkVishwakarma } from '../lib/schemesData.js';
+import { QRCodeSVG } from 'qrcode.react';
 
 const MONTHLY = [
   { month: 'Jul', value: 18400 },
@@ -57,6 +60,7 @@ export default function UnifiedDashboard({
   products = [],
   categories = [],
   schemes = [],
+  onCatalogChange,
 }) {
   const PRODUCTS = products;
   const CATEGORIES = categories;
@@ -220,9 +224,17 @@ export default function UnifiedDashboard({
   const [listPage, setListPage] = useState(1);
   const PAGE_SIZE = 6;
 
-  // Create / edit modal
-  const [modalOpen, setModalOpen] = useState(false);
+  // Create / edit modal (synced with /create route)
+  const [modalOpen, setModalOpen] = useState(() => window.location.pathname === '/create');
   const [editingId, setEditingId] = useState(null);
+  const [savingListing, setSavingListing] = useState(false);
+  const [passportModal, setPassportModal] = useState(null);
+
+  React.useEffect(() => {
+    const onPop = () => setModalOpen(window.location.pathname === '/create');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [draft, setDraft] = useState({
     title: '',
     category: CATEGORIES[0],
@@ -250,11 +262,18 @@ export default function UnifiedDashboard({
     localStorage.setItem(listingsKey, JSON.stringify(next));
   };
 
+  const closeModal = () => {
+    setModalOpen(false);
+    if (window.location.pathname === '/create') {
+      window.history.pushState({}, '', '/me');
+    }
+  };
+
   const openCreateModal = () => {
     setEditingId(null);
     setDraft({
       title: '',
-      category: CATEGORIES[0],
+      category: CATEGORIES[0] || 'Blue Pottery & Ceramics',
       craft: 'Blue pottery',
       priceInr: '1499',
       stock: '15',
@@ -263,6 +282,9 @@ export default function UnifiedDashboard({
       image: '',
     });
     setModalOpen(true);
+    if (window.location.pathname !== '/create') {
+      window.history.pushState({}, '', '/create');
+    }
   };
 
   const openEditModal = (item) => {
@@ -288,53 +310,53 @@ export default function UnifiedDashboard({
     reader.readAsDataURL(file);
   };
 
-  const saveListing = (e) => {
+  const saveListing = async (e) => {
     e.preventDefault();
     const inr = Math.max(99, parseInt(draft.priceInr, 10) || 999);
-    if (editingId) {
-      persistListings(
-        listings.map((l) =>
-          l.id === editingId
-            ? { ...l, ...draft, priceInr: inr, priceUsd: Math.round(inr / 84), stock: parseInt(draft.stock, 10) || 0 }
-            : l
-        )
-      );
-      notify('Listing updated');
-    } else {
-      const id = 'KR-' + Math.floor(2000 + Math.random() * 7999);
-      persistListings([
-        {
-          id,
-          ...draft,
-          maker: user.name,
-          place: 'Jaipur',
-          state: 'Rajasthan',
-          priceInr: inr,
-          priceUsd: Math.round(inr / 84),
-          stock: parseInt(draft.stock, 10) || 10,
-          giTag: false,
-          date: new Date().toISOString().slice(0, 10),
-          status: 'pending',
-          views: 1,
-          saves: 0,
-          offers: 0,
-          featured: false,
-        },
-        ...listings,
-      ]);
-      notify(`Created ${id} (Pending review)`);
-      setTab('listings');
+    const payload = {
+      ...draft,
+      priceInr: inr,
+      stock: Math.max(0, parseInt(draft.stock, 10) || 0),
+    };
+    setSavingListing(true);
+    try {
+      if (editingId) {
+        const updated = await updateProductApi(editingId, payload);
+        persistListings(listings.map((l) => (l.id === editingId ? { ...l, ...updated } : l)));
+        notify('Listing updated in database');
+      } else {
+        const created = await createProductApi(payload);
+        const createdItem = { ...created, maker: user.name, views: 0, saves: 0, offers: 0 };
+        persistListings([createdItem, ...listings]);
+        notify(`Saved ${created.id} — QR Passport generated`);
+        setTab('listings');
+        if (onCatalogChange) await onCatalogChange();
+        closeModal();
+        setPassportModal(createdItem);
+        return;
+      }
+      if (onCatalogChange) await onCatalogChange();
+      closeModal();
+    } catch (err) {
+      notify(err.message || 'Could not save listing');
+    } finally {
+      setSavingListing(false);
     }
-    setModalOpen(false);
   };
 
   const toggleFeatured = (id) =>
     persistListings(listings.map((l) => (l.id === id ? { ...l, featured: !l.featured } : l)));
 
-  const deleteListing = (id) => {
-    persistListings(listings.filter((l) => l.id !== id));
-    setSelectedIds((prev) => prev.filter((x) => x !== id));
-    notify('Listing deleted');
+  const deleteListing = async (id) => {
+    try {
+      await deleteProductApi(id);
+      persistListings(listings.filter((l) => l.id !== id));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
+      if (onCatalogChange) await onCatalogChange();
+      notify('Listing deleted from database');
+    } catch (err) {
+      notify(err.message || 'Could not delete listing');
+    }
   };
 
   const bulkAction = (action) => {
@@ -1009,6 +1031,13 @@ export default function UnifiedDashboard({
                         </td>
                         <td>
                           <div className="pro-row-actions">
+                            <button
+                              type="button"
+                              title="QR Origin Passport"
+                              onClick={() => setPassportModal(item)}
+                            >
+                              <QrCode size={14} />
+                            </button>
                             <button type="button" title="Edit" onClick={() => openEditModal(item)}>
                               <Pencil size={14} />
                             </button>
@@ -1429,12 +1458,59 @@ export default function UnifiedDashboard({
         </div>
       )}
 
+      {passportModal && (
+        <div className="pdp-backdrop" role="dialog" aria-modal="true" onClick={() => setPassportModal(null)}>
+          <div className="seller-modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="seller-modal-head">
+              <h2>QR Origin Passport</h2>
+              <button type="button" className="cart-close-btn" onClick={() => setPassportModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="seller-modal-body" style={{ alignItems: 'center', textAlign: 'center', gap: 14 }}>
+              <QRCodeSVG
+                value={`${window.location.origin}/verify/${encodeURIComponent(passportModal.passportCode || passportModal.id)}`}
+                size={180}
+                includeMargin
+              />
+              <div>
+                <strong style={{ display: 'block', fontSize: 15 }}>{passportModal.title}</strong>
+                <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Serial: {passportModal.passportCode || passportModal.id}
+                </span>
+              </div>
+              <div style={{ width: '100%', textAlign: 'left', fontSize: 12.5, border: '1px solid rgba(23,23,22,0.12)', borderRadius: 12, padding: 14, display: 'grid', gap: 6 }}>
+                <div><strong>Artisan ID:</strong> {user.karigarId || 'KAR-VERIFIED'}</div>
+                <div><strong>Maker:</strong> {user.name}</div>
+                <div><strong>Category:</strong> {passportModal.category}</div>
+                {passportModal.qrHash && (
+                  <div style={{ wordBreak: 'break-all' }}><strong>Tag Hash:</strong> {passportModal.qrHash}</div>
+                )}
+              </div>
+              <div className="seller-modal-foot" style={{ width: '100%', justifyContent: 'space-between' }}>
+                <a
+                  href={`/verify/${encodeURIComponent(passportModal.passportCode || passportModal.id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="pill-btn outline acct-sm-btn"
+                >
+                  Open Verify Page
+                </a>
+                <button type="button" className="pill-btn solid acct-sm-btn" onClick={() => window.print()}>
+                  Print Tag
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {modalOpen && (
-        <div className="pdp-backdrop" role="dialog" aria-modal="true" onClick={() => setModalOpen(false)}>
+        <div className="pdp-backdrop" role="dialog" aria-modal="true" onClick={closeModal}>
           <div className="seller-modal" onClick={(e) => e.stopPropagation()}>
             <div className="seller-modal-head">
               <h2>{editingId ? 'Edit listing' : 'Create new listing'}</h2>
-              <button type="button" className="cart-close-btn" onClick={() => setModalOpen(false)}>
+              <button type="button" className="cart-close-btn" onClick={closeModal}>
                 <X size={18} />
               </button>
             </div>
@@ -1494,8 +1570,10 @@ export default function UnifiedDashboard({
                 <textarea className="acct-textarea" rows="3" value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
               </label>
               <div className="seller-modal-foot">
-                <button type="button" className="pill-btn outline" onClick={() => setModalOpen(false)}>Cancel</button>
-                <button type="submit" className="pill-btn solid">{editingId ? 'Save changes' : 'Publish listing'}</button>
+                <button type="button" className="pill-btn outline" onClick={closeModal}>Cancel</button>
+                <button type="submit" className="pill-btn solid" disabled={savingListing}>
+                  {savingListing ? 'Saving…' : editingId ? 'Save changes' : 'Publish listing'}
+                </button>
               </div>
             </form>
           </div>

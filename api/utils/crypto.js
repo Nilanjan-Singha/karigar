@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 
 const TOKEN_SECRET = process.env.KARIGAR_TOKEN_SECRET || 'karigar-dev-secret-change-in-production';
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
-const ALLOWED_ROLES = new Set(['buyer', 'artisan', 'trader']);
+const ALLOWED_ROLES = new Set(['buyer', 'artisan', 'trader', 'admin']);
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');

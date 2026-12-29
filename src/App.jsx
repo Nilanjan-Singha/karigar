@@ -23,6 +23,7 @@ import ArtisanDashboard from './components/ArtisanDashboard.jsx';
 import TraderDashboard from './components/TraderDashboard.jsx';
 import NotificationsPanel from './components/NotificationsPanel.jsx';
 import UnifiedDashboard from './components/UnifiedDashboard.jsx';
+import PassportVerifyPage from './components/PassportVerifyPage.jsx';
 import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
 import { fetchCatalog, fetchSchemes } from './lib/catalogApi.js';
 import {
@@ -33,18 +34,44 @@ import {
   formatPrice,
 } from './lib/mockData.js';
 
-function routeFromPath(pathname) {
-  if (pathname === '/login') return { page: 'auth', authMode: 'login' };
-  if (pathname === '/signup') return { page: 'auth', authMode: 'signup' };
-  if (pathname === '/me') return { page: 'account', authMode: 'login' };
-  if (pathname === '/categories') return { page: 'categories', authMode: 'login' };
-  return { page: 'home', authMode: 'login' };
+function slugifyPath(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
-function pathForPage(page, authMode = 'login') {
+function routeFromPath(pathname) {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/login') return { page: 'auth', authMode: 'login' };
+  if (clean === '/signup') return { page: 'auth', authMode: 'signup' };
+  if (clean === '/me' || clean === '/create') return { page: 'account', authMode: 'login' };
+  const verifyMatch = clean.match(/^\/verify\/([^/]+)$/);
+  if (verifyMatch) {
+    return {
+      page: 'verify',
+      authMode: 'login',
+      verifyCode: decodeURIComponent(verifyMatch[1]),
+    };
+  }
+  if (clean === '/categories') return { page: 'categories', authMode: 'login', categorySlug: '', productId: '' };
+  const catMatch = clean.match(/^\/categories\/([^/]+)(?:\/([^/]+))?$/);
+  if (catMatch) {
+    return {
+      page: 'categories',
+      authMode: 'login',
+      categorySlug: decodeURIComponent(catMatch[1]),
+      productId: catMatch[2] ? decodeURIComponent(catMatch[2]) : '',
+    };
+  }
+  return { page: 'home', authMode: 'login', categorySlug: '', productId: '' };
+}
+
+function pathForPage(page, authMode = 'login', categorySlug = '') {
   if (page === 'auth') return authMode === 'signup' ? '/signup' : '/login';
   if (page === 'account') return '/me';
-  if (page === 'categories') return '/categories';
+  if (page === 'categories') return categorySlug ? `/categories/${categorySlug}` : '/categories';
   return '/';
 }
 
@@ -53,6 +80,9 @@ export default function App() {
   const [page, setPage] = useState(initialRoute.page);
   const [authMode, setAuthMode] = useState(initialRoute.authMode);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [pendingProductId, setPendingProductId] = useState(initialRoute.productId || '');
+  const [pendingCatSlug, setPendingCatSlug] = useState(initialRoute.categorySlug || '');
+  const [verifyCode, setVerifyCode] = useState(initialRoute.verifyCode || '');
   const [catSeed, setCatSeed] = useState({ category: 'All', search: '', key: 0 });
   const [activeNav, setActiveNav] = useState(initialRoute.page === 'categories' ? 'categories' : 'explore');
   const [slideIdx, setSlideIdx] = useState(0);
@@ -136,6 +166,10 @@ export default function App() {
       setPage(next.page);
       setAuthMode(next.authMode);
       setActiveNav(next.page === 'categories' ? 'categories' : 'explore');
+      setPendingCatSlug(next.categorySlug || '');
+      setPendingProductId(next.productId || '');
+      setVerifyCode(next.verifyCode || '');
+      if (!next.productId) setSelectedProduct(null);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -236,23 +270,23 @@ export default function App() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
 
+  const refreshCatalog = async () => {
+    try {
+      const [catalog, schemes] = await Promise.all([fetchCatalog(), fetchSchemes()]);
+      setDbProducts(catalog.products);
+      setDbCategories(catalog.categories);
+      setDbSchemes(schemes);
+      setCatalogError('');
+    } catch (err) {
+      setCatalogError(err.message || 'Could not load catalog from database.');
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    Promise.all([fetchCatalog(), fetchSchemes()])
-      .then(([catalog, schemes]) => {
-        if (!active) return;
-        setDbProducts(catalog.products);
-        setDbCategories(catalog.categories);
-        setDbSchemes(schemes);
-        setCatalogError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setCatalogError(err.message || 'Could not load catalog from database.');
-      })
-      .finally(() => {
-        if (active) setCatalogLoading(false);
-      });
+    refreshCatalog().finally(() => {
+      if (active) setCatalogLoading(false);
+    });
     return () => {
       active = false;
     };
@@ -318,20 +352,59 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  useEffect(() => {
+    if (!dbProducts.length) return;
+    if (pendingCatSlug) {
+      const matchedCat = dbCategories.find((c) => slugifyPath(c) === pendingCatSlug);
+      if (matchedCat) {
+        setCatSeed((prev) => ({ category: matchedCat, search: '', key: prev.key + 1 }));
+      }
+      setPendingCatSlug('');
+    }
+    if (pendingProductId) {
+      const matchedProd = dbProducts.find((p) => p.id.toLowerCase() === pendingProductId.toLowerCase());
+      if (matchedProd) setSelectedProduct(matchedProd);
+      setPendingProductId('');
+    }
+  }, [dbProducts, dbCategories, pendingCatSlug, pendingProductId]);
+
   const openProductPage = (product) => {
     setSelectedProduct(product);
+    if (product?.id) {
+      const catSlug = slugifyPath(product.category || 'all');
+      const nextPath = `/categories/${catSlug}/${encodeURIComponent(product.id)}`;
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+    }
+  };
+
+  const closeProductModal = () => {
+    setSelectedProduct(null);
+    if (/^\/categories\/[^/]+\/[^/]+/.test(window.location.pathname)) {
+      const nextPath = page === 'categories'
+        ? pathForPage('categories', 'login', catSeed.category && catSeed.category !== 'All' ? slugifyPath(catSeed.category) : '')
+        : '/';
+      window.history.pushState({}, '', nextPath);
+    }
   };
 
   const openCategoryPage = (category = 'All', search = '') => {
     setCatSeed((prev) => ({ category, search, key: prev.key + 1 }));
-    navigateTo('categories');
+    const catSlug = category && category !== 'All' ? slugifyPath(category) : '';
+    setPage('categories');
     setActiveNav('categories');
+    const nextPath = pathForPage('categories', 'login', catSlug);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const scrollTo = (id) => {
     if (page !== 'home') {
-      setPage('home');
+      navigateTo('home');
+              setSelectedProduct(null);
       window.setTimeout(() => {
         const el = document.getElementById(id);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -372,7 +445,7 @@ export default function App() {
     );
   };
 
-  if (user && (user.role === 'artisan' || user.role === 'trader')) {
+  if (page !== 'verify' && user && (user.role === 'artisan' || user.role === 'trader')) {
     return (
       <UnifiedDashboard
         user={user}
@@ -382,6 +455,7 @@ export default function App() {
         products={dbProducts}
         categories={dbCategories}
         schemes={dbSchemes}
+        onCatalogChange={refreshCatalog}
       />
     );
   }
@@ -396,7 +470,8 @@ export default function App() {
             className="wordmark"
             aria-label="Karigar home"
             onClick={() => {
-              setPage('home');
+              navigateTo('home');
+              setSelectedProduct(null);
               setActiveNav('explore');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -412,7 +487,11 @@ export default function App() {
                 className={`nav-link ${activeNav === item.id ? 'active' : ''}`}
                 onClick={() => {
                   setActiveNav(item.id);
-                  if (item.id === 'explore') scrollTo('curated');
+                  if (item.id === 'explore') {
+                    navigateTo('home');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
                   if (item.id === 'categories') openCategoryPage('All', '');
                   if (item.id === 'about') scrollTo('passport-banner');
                   if (item.id === 'contact') scrollTo('footer');
@@ -507,7 +586,8 @@ export default function App() {
           onLogout={handleLogout}
           onSelectProduct={openProductPage}
           onGoHome={() => {
-            setPage('home');
+            navigateTo('home');
+              setSelectedProduct(null);
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -519,7 +599,8 @@ export default function App() {
           onLogout={handleLogout}
           onSelectProduct={openProductPage}
           onGoHome={() => {
-            setPage('home');
+            navigateTo('home');
+              setSelectedProduct(null);
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -540,11 +621,21 @@ export default function App() {
           onSelectProduct={openProductPage}
           onLogout={handleLogout}
           onGoHome={() => {
-            setPage('home');
+            navigateTo('home');
+              setSelectedProduct(null);
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onGoCategories={() => openCategoryPage('All', '')}
+        />
+      ) : page === 'verify' ? (
+        <PassportVerifyPage
+          code={verifyCode}
+          onGoHome={() => {
+            navigateTo('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       ) : page === 'categories' ? (
         <CategoryPage
@@ -561,7 +652,8 @@ export default function App() {
           onAddToCart={addToCart}
           onSelectProduct={openProductPage}
           onGoHome={() => {
-            setPage('home');
+            navigateTo('home');
+              setSelectedProduct(null);
             setActiveNav('explore');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -886,7 +978,7 @@ export default function App() {
           wishlist={wishlist}
           onToggleWishlist={toggleWishlist}
           onAddToCart={addToCart}
-          onClose={() => setSelectedProduct(null)}
+          onClose={closeProductModal}
         />
       )}
 
