@@ -27,6 +27,7 @@ import PassportVerifyPage from './components/PassportVerifyPage.jsx';
 import CheckoutPage from './components/CheckoutPage.jsx';
 import AboutPage from './components/AboutPage.jsx';
 import ContactPage from './components/ContactPage.jsx';
+import ArtisanProfilePage from './components/ArtisanProfilePage.jsx';
 import { clearStoredAuth, logoutApi, meApi } from './lib/authApi.js';
 import { fetchCatalog, fetchSchemes } from './lib/catalogApi.js';
 import {
@@ -61,6 +62,14 @@ function routeFromPath(pathname) {
       verifyCode: decodeURIComponent(verifyMatch[1]),
     };
   }
+  const artisanMatch = clean.match(/^\/artisans\/([^/]+)$/);
+  if (artisanMatch) {
+    return {
+      page: 'artisan',
+      authMode: 'login',
+      artisanSlug: decodeURIComponent(artisanMatch[1]),
+    };
+  }
   if (clean === '/categories') return { page: 'categories', authMode: 'login', categorySlug: '', productId: '' };
   const catMatch = clean.match(/^\/categories\/([^/]+)(?:\/([^/]+))?$/);
   if (catMatch) {
@@ -92,6 +101,7 @@ export default function App() {
   const [pendingProductId, setPendingProductId] = useState(initialRoute.productId || '');
   const [pendingCatSlug, setPendingCatSlug] = useState(initialRoute.categorySlug || '');
   const [verifyCode, setVerifyCode] = useState(initialRoute.verifyCode || '');
+  const [artisanSlug, setArtisanSlug] = useState(initialRoute.artisanSlug || '');
   const [catSeed, setCatSeed] = useState({ category: 'All', search: '', key: 0 });
   const [activeNav, setActiveNav] = useState(initialRoute.page === 'categories' ? 'categories' : 'explore');
   const [slideIdx, setSlideIdx] = useState(0);
@@ -178,6 +188,7 @@ export default function App() {
       setPendingCatSlug(next.categorySlug || '');
       setPendingProductId(next.productId || '');
       setVerifyCode(next.verifyCode || '');
+      setArtisanSlug(next.artisanSlug || '');
       if (!next.productId) setSelectedProduct(null);
     };
     window.addEventListener('popstate', onPopState);
@@ -440,6 +451,37 @@ export default function App() {
     }
   };
 
+  const openArtisanPage = (artisan) => {
+    const slug = slugifyPath(artisan.name || artisan.id);
+    setArtisanSlug(slug);
+    setPage('artisan');
+    setSelectedProduct(null);
+    const nextPath = `/artisans/${slug}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activeArtisan = useMemo(() => {
+    if (!artisanSlug) return topArtisans[0] || null;
+    return (
+      topArtisans.find((a) => slugifyPath(a.name) === artisanSlug || slugifyPath(a.id) === artisanSlug) ||
+      topArtisans[0] ||
+      null
+    );
+  }, [artisanSlug, topArtisans]);
+
+  const activeArtisanProducts = useMemo(() => {
+    if (!activeArtisan) return [];
+    const matched = dbProducts.filter(
+      (p) =>
+        (activeArtisan.id && p.sellerId === activeArtisan.id) ||
+        (activeArtisan.query && (p.state === activeArtisan.query || p.craft === activeArtisan.query))
+    );
+    return matched.length > 0 ? matched : dbProducts.slice(0, 8);
+  }, [activeArtisan, dbProducts]);
+
   const openCategoryPage = (category = 'All', search = '') => {
     setCatSeed((prev) => ({ category, search, key: prev.key + 1 }));
     const catSlug = category && category !== 'All' ? slugifyPath(category) : '';
@@ -701,6 +743,25 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onGoCategories={() => openCategoryPage('All', '')}
+        />
+      ) : page === 'artisan' ? (
+        <ArtisanProfilePage
+          artisan={activeArtisan}
+          products={activeArtisanProducts}
+          currency={currency}
+          wishlist={wishlist}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={openProductPage}
+          onGoHome={() => {
+            navigateTo('home');
+            setSelectedProduct(null);
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onShare={() => {
+            navigator.clipboard?.writeText(window.location.href).catch(() => {});
+            showToast('Artisan profile link copied');
+          }}
         />
       ) : page === 'contact' ? (
         <ContactPage
@@ -1032,7 +1093,7 @@ export default function App() {
                     key={artisan.id}
                     type="button"
                     className="cat-circle-item"
-                    onClick={() => openCategoryPage('All', artisan.query)}
+                    onClick={() => openArtisanPage(artisan)}
                   >
                     <div className="cat-disc" style={{ padding: 0 }}>
                       <img src={artisan.image} alt={artisan.name} className="cat-disc-img" />

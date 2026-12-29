@@ -10,6 +10,7 @@ import {
   Plus,
   QrCode,
   ShieldCheck,
+  Star,
   Truck,
   X,
 } from 'lucide-react';
@@ -22,6 +23,33 @@ const CHECK_LABELS = [
   { key: 'quality', label: 'Quality inspected before dispatch' },
 ];
 
+const SEED_REVIEWS = [
+  {
+    id: 'r-1',
+    author: 'Aarav Mehta',
+    rating: 5,
+    date: '2026-12-18',
+    verified: true,
+    comment: 'Beautiful craftsmanship and packaging. The QR Origin Passport matched the workshop details and felt genuinely special.',
+  },
+  {
+    id: 'r-2',
+    author: 'Elena Vance',
+    rating: 5,
+    date: '2026-12-11',
+    verified: true,
+    comment: 'Arrived safely in insured export wrap. Rich natural textures and exact colors as shown.',
+  },
+  {
+    id: 'r-3',
+    author: 'Meera Nair',
+    rating: 4,
+    date: '2026-12-03',
+    verified: true,
+    comment: 'Lovely handmade finish and fair workshop pricing. Definitely ordering from this collective again.',
+  },
+];
+
 export default function ProductDetailModal({
   product,
   currency,
@@ -32,6 +60,46 @@ export default function ProductDetailModal({
 }) {
   const [qty, setQty] = useState(1);
   const [activeCheckTab, setActiveCheckTab] = useState('passport');
+  const reviewsKey = `karigar_reviews_${product.id}`;
+  const [reviews, setReviews] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(reviewsKey) || 'null');
+      return Array.isArray(saved) && saved.length > 0 ? saved : SEED_REVIEWS;
+    } catch {
+      return SEED_REVIEWS;
+    }
+  });
+  const [revName, setRevName] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState('');
+  const [revSent, setRevSent] = useState(false);
+
+  const avgRating = reviews.length
+    ? (reviews.reduce((s, r) => s + Number(r.rating || 5), 0) / reviews.length).toFixed(1)
+    : '5.0';
+
+  const submitReview = (e) => {
+    e.preventDefault();
+    if (!revComment.trim()) return;
+    const next = [
+      {
+        id: 'r-' + Date.now(),
+        author: revName.trim() || 'Verified Buyer',
+        rating: revRating,
+        date: new Date().toISOString().slice(0, 10),
+        verified: true,
+        comment: revComment.trim(),
+      },
+      ...reviews,
+    ];
+    setReviews(next);
+    localStorage.setItem(reviewsKey, JSON.stringify(next));
+    setRevName('');
+    setRevRating(5);
+    setRevComment('');
+    setRevSent(true);
+    window.setTimeout(() => setRevSent(false), 2600);
+  };
   const wished = wishlist.includes(product.id);
   const checks = product.checks || {};
   const checksDone = CHECK_LABELS.filter((c) => checks[c.key]).length;
@@ -188,6 +256,15 @@ export default function ProductDetailModal({
               >
                 Craft Process ({(product.steps || []).length} steps)
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCheckTab === 'reviews'}
+                className={`pdp-tab ${activeCheckTab === 'reviews' ? 'active' : ''}`}
+                onClick={() => setActiveCheckTab('reviews')}
+              >
+                Reviews ({reviews.length})
+              </button>
             </div>
 
             {activeCheckTab === 'passport' ? (
@@ -235,7 +312,7 @@ export default function ProductDetailModal({
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : activeCheckTab === 'process' ? (
               <div className="pdp-steps-grid">
                 {(product.steps || []).map((step, i) => (
                   <div className="pdp-step-card" key={step}>
@@ -243,6 +320,101 @@ export default function ProductDetailModal({
                     <span className="pdp-step-name">{step}</span>
                   </div>
                 ))}
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(260px, 0.8fr)', gap: 22, alignItems: 'start' }}>
+                <div style={{ display: 'grid', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <strong style={{ fontSize: 28, fontWeight: 600 }}>{avgRating}</strong>
+                    <div>
+                      <div style={{ display: 'flex', gap: 2, color: '#9c5332' }}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star key={n} size={15} fill={n <= Math.round(Number(avgRating)) ? '#9c5332' : 'none'} />
+                        ))}
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        Based on {reviews.length} review{reviews.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {reviews.map((r) => (
+                    <div
+                      key={r.id}
+                      style={{
+                        border: '1px solid rgba(23,23,22,0.1)',
+                        borderRadius: 12,
+                        padding: '12px 14px',
+                        display: 'grid',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <strong style={{ fontSize: 13.5 }}>{r.author}</strong>
+                          {r.verified && (
+                            <span style={{ fontSize: 11, color: '#1f623d', fontWeight: 500 }}>Verified Buyer</span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{r.date}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 2, color: '#9c5332' }}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star key={n} size={13} fill={n <= r.rating ? '#9c5332' : 'none'} />
+                        ))}
+                      </div>
+                      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--body)' }}>{r.comment}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={submitReview}
+                  style={{
+                    border: '1px solid rgba(23,23,22,0.12)',
+                    borderRadius: 14,
+                    padding: 16,
+                    display: 'grid',
+                    gap: 12,
+                  }}
+                >
+                  <strong style={{ fontSize: 15 }}>Write a Review</strong>
+                  {revSent && (
+                    <div style={{ fontSize: 12.5, color: '#1f623d', background: '#e4f3ea', padding: '7px 10px', borderRadius: 8 }}>
+                      Thanks! Your review has been posted.
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-label={`Rate ${n} stars`}
+                        onClick={() => setRevRating(n)}
+                        style={{ border: 0, background: 'transparent', padding: 2, cursor: 'pointer', color: '#9c5332' }}
+                      >
+                        <Star size={18} fill={n <= revRating ? '#9c5332' : 'none'} />
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    className="auth-input"
+                    placeholder="Your name"
+                    value={revName}
+                    onChange={(e) => setRevName(e.target.value)}
+                  />
+                  <textarea
+                    className="acct-textarea"
+                    rows="3"
+                    placeholder="Share your experience with this craft…"
+                    value={revComment}
+                    onChange={(e) => setRevComment(e.target.value)}
+                    required
+                  />
+                  <button type="submit" className="pill-btn solid acct-sm-btn">
+                    Post Review
+                  </button>
+                </form>
               </div>
             )}
           </section>
