@@ -1,8 +1,11 @@
 import { supabase } from './supabase.js';
 
-function mapDbProduct(row, categoryNameById) {
+function mapDbProduct(row, categoryNameById, passportByProductId, profileById) {
+  const tag = passportByProductId[row.id] || null;
+  const seller = row.seller_id ? profileById[row.seller_id] || null : null;
   return {
     id: row.id,
+    sellerId: row.seller_id || null,
     title: row.title,
     craft: row.craft,
     category: categoryNameById[row.category_id] || row.category_id,
@@ -19,18 +22,28 @@ function mapDbProduct(row, categoryNameById) {
     featured: Boolean(row.featured),
     image: row.image_url,
     date: row.listed_at,
-    maker: row.origin_place ? `${row.origin_place} Studio` : 'Verified Karigar Studio',
+    passportCode: tag?.serial_code || row.id,
+    qrHash: tag?.qr_hash || null,
+    artisanId: seller?.karigar_id || 'KAR-VERIFIED',
+    maker: seller?.name || (row.origin_place ? `${row.origin_place} Studio` : 'Verified Karigar Studio'),
     checks: { visited: true, recorded: true, gi: Boolean(row.gi_tag), quality: true },
   };
 }
 
 export async function fetchCatalog() {
-  const [{ data: catRows, error: catErr }, { data: prodRows, error: prodErr }] = await Promise.all([
+  const [
+    { data: catRows, error: catErr },
+    { data: prodRows, error: prodErr },
+    { data: tagRows },
+    { data: profRows },
+  ] = await Promise.all([
     supabase
       .from('categories')
       .select('id, name, short_name, image_url, accent_color, sort_order')
       .order('sort_order', { ascending: true }),
     supabase.from('products').select('*').eq('status', 'active').order('listed_at', { ascending: false }),
+    supabase.from('product_items').select('product_id, serial_code, qr_hash'),
+    supabase.from('profiles').select('id, name, karigar_id'),
   ]);
 
   if (catErr) throw new Error(catErr.message);
@@ -38,6 +51,14 @@ export async function fetchCatalog() {
 
   const catById = {};
   for (const c of catRows || []) catById[c.id] = c.name;
+
+  const passportByProductId = {};
+  for (const t of tagRows || []) {
+    if (!passportByProductId[t.product_id]) passportByProductId[t.product_id] = t;
+  }
+
+  const profileById = {};
+  for (const p of profRows || []) profileById[p.id] = p;
 
   return {
     categories: (catRows || []).map((c) => c.name),
@@ -48,7 +69,7 @@ export async function fetchCatalog() {
       image: c.image_url,
       color: c.accent_color,
     })),
-    products: (prodRows || []).map((r) => mapDbProduct(r, catById)),
+    products: (prodRows || []).map((r) => mapDbProduct(r, catById, passportByProductId, profileById)),
   };
 }
 

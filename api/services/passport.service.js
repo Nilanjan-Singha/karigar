@@ -45,7 +45,10 @@ export async function createPassportBatch({ productId, sellerId, quantity = 1, t
   });
 
   const { data, error } = await client.from('product_items').insert(items).select('*');
-  if (error) return [];
+  if (error) {
+    console.error('[passport] product_items insert failed:', error.message);
+    return items;
+  }
   return data || [];
 }
 

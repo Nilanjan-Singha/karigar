@@ -213,12 +213,25 @@ export default function ProductDetailModal({
 
                 <div className="pdp-qr-panel">
                   <div className="pdp-qr-frame">
-                    <QRCodeSVG value={`https://karigar.local/passport/${product.id}`} size={120} />
+                    <QRCodeSVG
+                      value={`${window.location.origin}/verify/${encodeURIComponent(product.passportCode || product.id)}`}
+                      size={120}
+                    />
                   </div>
                   <div className="pdp-qr-meta">
-                    <strong>Origin Passport · {product.id}</strong>
-                    <span>Artisan ID: {product.artisanId}</span>
-                    <span>Scan to verify workshop provenance.</span>
+                    <strong>Origin Passport · {product.passportCode || product.id}</strong>
+                    <span>Artisan ID: {product.artisanId || 'KAR-FE537B'}</span>
+                    {product.qrHash && (
+                      <span style={{ wordBreak: 'break-all' }}>Hash: {product.qrHash}</span>
+                    )}
+                    <a
+                      href={`/verify/${encodeURIComponent(product.passportCode || product.id)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--fg)', textDecoration: 'underline', marginTop: 4 }}
+                    >
+                      Verify Origin Passport →
+                    </a>
                   </div>
                 </div>
               </div>
