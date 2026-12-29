@@ -57,7 +57,8 @@ app.use('/api', (_req, res) => {
 // Serve built Vite frontend from dist/ when running as a single service (e.g. Render)
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
-  app.get('*', (_req, res) => {
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
