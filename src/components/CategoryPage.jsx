@@ -59,6 +59,7 @@ export default function CategoryPage({
   wishlist,
   onToggleWishlist,
   onAddToCart,
+  onSelectProduct,
   onGoHome,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -397,7 +398,11 @@ export default function CategoryPage({
                   const wished = wishlist.includes(p.id);
                   const done = Object.values(p.checks || {}).filter(Boolean).length;
                   return (
-                    <article className="product-card" key={p.id} onClick={() => onAddToCart(p)}>
+                    <article
+                      className="product-card"
+                      key={p.id}
+                      onClick={() => (onSelectProduct ? onSelectProduct(p) : onAddToCart(p))}
+                    >
                       <div className="product-media">
                         <img src={p.image} alt={p.title} className="product-photo" />
                         <span className="media-tag">{p.giTag ? 'GI Tag' : `${done}/4 Verified`}</span>

@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import HeritageSkyline from './components/HeritageSkyline.jsx';
 import CategoryPage from './components/CategoryPage.jsx';
+import AuthPage from './components/AuthPage.jsx';
+import AccountPage from './components/AccountPage.jsx';
+import ProductDetailPage from './components/ProductDetailPage.jsx';
 import {
   BANNER_SLIDES,
   CATEGORY_META,
@@ -26,6 +29,7 @@ import {
 
 export default function App() {
   const [page, setPage] = useState('home');
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [catSeed, setCatSeed] = useState({ category: 'All', search: '', key: 0 });
   const [activeNav, setActiveNav] = useState('explore');
   const [slideIdx, setSlideIdx] = useState(0);
@@ -38,6 +42,13 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [toast, setToast] = useState('');
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('karigar_session') || 'null');
+    } catch {
+      return null;
+    }
+  });
 
   const showToast = (msg) => {
     setToast(msg);
@@ -113,6 +124,31 @@ export default function App() {
     return giFirst.slice(0, 4);
   }, []);
 
+  const handleAuthSuccess = (nextUser) => {
+    setUser(nextUser);
+    localStorage.setItem('karigar_session', JSON.stringify(nextUser));
+    setPage('account');
+    showToast(`Signed in as ${nextUser.name} (${nextUser.role})`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem('karigar_session');
+    setPage('home');
+    setActiveNav('explore');
+    showToast('Logged out');
+  };
+
+  const openAuthPage = () => {
+    setPage(user ? 'account' : 'auth');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openProductPage = (product) => {
+    setSelectedProduct(product);
+  };
+
   const openCategoryPage = (category = 'All', search = '') => {
     setCatSeed((prev) => ({ category, search, key: prev.key + 1 }));
     setPage('categories');
@@ -137,7 +173,7 @@ export default function App() {
     const wished = wishlist.includes(p.id);
     const done = Object.values(p.checks || {}).filter(Boolean).length;
     return (
-      <article className="product-card" key={p.id} onClick={() => addToCart(p)}>
+      <article className="product-card" key={p.id} onClick={() => openProductPage(p)}>
         <div className="product-media">
           <img src={p.image} alt={p.title} className="product-photo" />
           <span className="media-tag">{p.giTag ? 'GI Tag' : `${done}/4 Verified`}</span>
@@ -165,7 +201,8 @@ export default function App() {
 
   return (
     <div className="app">
-            <header className="navbar">
+            {page !== 'auth' && (
+      <header className="navbar">
         <div className="wrap navbar-inner">
           <button
             type="button"
@@ -234,18 +271,52 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="nav-icon-btn nav-profile-btn"
+              className={`nav-icon-btn nav-profile-btn ${user ? 'signed-in' : ''}`}
               aria-label="Profile"
-              title="Account & Profile"
-              onClick={() => showToast('Profile & login coming in the next step')}
+              title={user ? `${user.name} (${user.role})` : 'Log in / Sign up'}
+              onClick={openAuthPage}
             >
-              <User size={18} strokeWidth={1.75} />
+              {user ? user.name.charAt(0).toUpperCase() : <User size={18} strokeWidth={1.75} />}
             </button>
           </div>
         </div>
       </header>
+      )}
 
-      {page === 'categories' ? (
+      {page === 'auth' ? (
+        <AuthPage
+          user={user}
+          onAuthSuccess={handleAuthSuccess}
+          onLogout={handleLogout}
+          onGoHome={() => {
+            setPage('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : page === 'account' && user ? (
+        <AccountPage
+          user={user}
+          currency={currency}
+          onChangeCurrency={setCurrency}
+          onUpdateUser={(nextUser) => {
+            setUser(nextUser);
+            localStorage.setItem('karigar_session', JSON.stringify(nextUser));
+          }}
+          wishlist={wishlist}
+          cart={cart}
+          onToggleWishlist={toggleWishlist}
+          onAddToCart={addToCart}
+          onSelectProduct={openProductPage}
+          onLogout={handleLogout}
+          onGoHome={() => {
+            setPage('home');
+            setActiveNav('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onGoCategories={() => openCategoryPage('All', '')}
+        />
+      ) : page === 'categories' ? (
         <CategoryPage
           key={catSeed.key}
           initialCategory={catSeed.category}
@@ -254,6 +325,7 @@ export default function App() {
           wishlist={wishlist}
           onToggleWishlist={toggleWishlist}
           onAddToCart={addToCart}
+          onSelectProduct={openProductPage}
           onGoHome={() => {
             setPage('home');
             setActiveNav('explore');
@@ -511,7 +583,8 @@ export default function App() {
       </main>
       )}
 
-            <footer className="footer" id="footer">
+            {page !== 'auth' && page !== 'account' && (
+      <footer className="footer" id="footer">
         <div className="wrap">
           <div className="footer-links-grid">
             <div className="footer-col">
@@ -569,6 +642,19 @@ export default function App() {
 
         <HeritageSkyline />
       </footer>
+      )}
+
+      {selectedProduct && (
+        <ProductDetailPage
+          key={selectedProduct.id}
+          product={selectedProduct}
+          currency={currency}
+          wishlist={wishlist}
+          onToggleWishlist={toggleWishlist}
+          onAddToCart={addToCart}
+          onClose={() => setSelectedProduct(null)}
+        />
+      )}
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
