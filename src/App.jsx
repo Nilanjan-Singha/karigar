@@ -7,11 +7,13 @@ import {
   Heart,
   Instagram,
   Mail,
+  Menu,
   QrCode,
   Search,
   Share2,
   ShoppingBag,
   User,
+  X,
 } from 'lucide-react';
 import HeritageSkyline from './components/HeritageSkyline.jsx';
 import CategoryPage from './components/CategoryPage.jsx';
@@ -118,6 +120,7 @@ export default function App() {
   });
   const [cartOpen, setCartOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState([
     {
       id: 'N-1',
@@ -607,7 +610,7 @@ export default function App() {
 
           <div className="nav-right">
             <select
-              className="nav-currency"
+              className="nav-currency nav-currency-desktop"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
               aria-label="Currency"
@@ -669,8 +672,64 @@ export default function App() {
                 <User size={18} strokeWidth={1.75} />
               )}
             </button>
+            <button
+              type="button"
+              className="nav-icon-btn nav-mobile-toggle"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              onClick={() => setMobileMenuOpen((o) => !o)}
+            >
+              {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
           </div>
         </div>
+        {mobileMenuOpen && (
+          <nav className="mobile-nav-drawer" aria-label="Mobile navigation">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`mobile-nav-link ${activeNav === item.id ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveNav(item.id);
+                  setMobileMenuOpen(false);
+                  if (item.id === 'explore') {
+                    navigateTo('home');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                  if (item.id === 'categories') openCategoryPage('All', '');
+                  if (item.id === 'about') {
+                    navigateTo('about');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                  if (item.id === 'contact') {
+                    navigateTo('contact');
+                    setSelectedProduct(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+            <div className="mobile-nav-currency">
+              <span>Currency</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {Object.keys(CURRENCIES).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`pill-btn acct-sm-btn ${currency === code ? 'solid' : 'outline'}`}
+                    onClick={() => setCurrency(code)}
+                  >
+                    {code} ({CURRENCIES[code].symbol})
+                  </button>
+                ))}
+              </div>
+            </div>
+          </nav>
+        )}
       </header>
       )}
 
@@ -883,7 +942,7 @@ export default function App() {
                 <p className="section-sub">Small-batch pieces selected directly from heritage workshops across India.</p>
               </div>
               <button type="button" className="text-link" onClick={() => openCategoryPage('All', '')}>
-                View all pieces
+                View all pieces <ArrowRight size={13} />
               </button>
             </div>
             <div className="product-grid">{curatedRow.map(renderCard)}</div>
@@ -944,6 +1003,9 @@ export default function App() {
                 <div className="section-eyebrow">Fresh from the Studio</div>
                 <h2 className="section-title">New Arrivals</h2>
               </div>
+              <button type="button" className="text-link" onClick={() => openCategoryPage('All', '')}>
+                Filter & view all <ArrowRight size={13} />
+              </button>
             </div>
 
             <div className="filter-strip">
@@ -1055,7 +1117,7 @@ export default function App() {
                   <h2 className="section-title">Top Artisans</h2>
                 </div>
                 <button type="button" className="text-link" onClick={() => openCategoryPage('All', '')}>
-                  Explore all makers
+                  Explore all makers <ArrowRight size={13} />
                 </button>
               </div>
 
