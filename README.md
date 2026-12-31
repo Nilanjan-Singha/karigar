@@ -3,7 +3,11 @@
   <h1>Karigar</h1>
   <p><strong>Verified Indian Handicraft & Artisan Marketplace</strong></p>
   <p>
-    Built for <strong>The CodeSolstice</strong> · <strong>Netaji Subhas University of Technology (NSUT), Delhi</strong>
+    Built for <strong>The CodeSolstice</strong> · <strong>Netaji Subhas University of Technology (NSUT), Delhi</strong> · Team <strong>SKYDIVE</strong>
+  </p>
+  <p>
+    <strong>Live Website:</strong> <a href="https://karigar-m4dx.onrender.com/" target="_blank">https://karigar-m4dx.onrender.com/</a> &nbsp;|&nbsp;
+    <strong>Pitch Deck (PPT):</strong> <a href="karigar-final/karigar-final.pdf">karigar-final/karigar-final.pdf</a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/React-18-171716?style=flat-square&logo=react" alt="React" />
@@ -126,6 +130,8 @@ karigar/
 │   ├── routes/                     # Express Routers
 │   ├── services/                   # Business logic & SHA-256 passport hashing
 │   └── index.js                    # Express 5 entry + single-service dist/ fallback
+├── karigar-final/
+│   └── karigar-final.pdf           # Team SKYDIVE pitch presentation (PPT)
 ├── public/
 │   ├── karigar-logo.png
 │   └── images/                     # Craft photography & government scheme logos
